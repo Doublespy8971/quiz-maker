@@ -44,3 +44,9 @@ yarn-error.*
 .env
 .env*.local
 !.env.example
+
+# Firebase Admin seed key (never commit)
+serviceAccountKey.json
+
+# Firebase local project config
+.firebaserc

@@ -1,0 +1,173 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidQuestionList(questions) {
+      return questions is list && questions.size() >= 1 && questions.size() <= 50;
+    }
+
+    function isValidTags(tags) {
+      return tags is list && tags.size() <= 5;
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'createdAt', 'quizzesCreatedCount'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.email is string
+        && request.resource.data.quizzesCreatedCount == 0;
+
+      allow update: if isVerified()
+        && request.auth.uid == userId
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.quizzesCreatedCount is int
+        && request.resource.data.quizzesCreatedCount >= 0;
+
+      allow delete: if false;
+    }
+
+    match /quizzes/{quizId} {
+      allow read: if isVerified();
+
+      allow create: if isVerified()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.authorName is string
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.major is string
+        && request.resource.data.courseCode is string
+        && isValidQuestionList(request.resource.data.questions)
+        && request.resource.data.questionCount == request.resource.data.questions.size()
+        && isValidTags(request.resource.data.tags)
+        && request.resource.data.ratingSum == 0
+        && request.resource.data.ratingCount == 0
+        && request.resource.data.averageRating == 0
+        && request.resource.data.attemptCount == 0
+        && request.resource.data.isAiAssisted is bool;
+
+      allow update: if isVerified() && (
+        isOwnerContentEdit() ||
+        isAttemptIncrement() ||
+        isRatingAggregateUpdate()
+      );
+
+      allow delete: if isVerified() && resource.data.authorId == request.auth.uid;
+
+      function isOwnerContentEdit() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return resource.data.authorId == request.auth.uid
+          && changed.hasOnly([
+            'title', 'description', 'major', 'courseCode',
+            'tags', 'questions', 'questionCount', 'isAiAssisted', 'updatedAt'
+          ])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 3
+          && isValidQuestionList(request.resource.data.questions)
+          && request.resource.data.questionCount == request.resource.data.questions.size()
+          && isValidTags(request.resource.data.tags);
+      }
+
+      function isAttemptIncrement() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return changed.hasOnly(['attemptCount'])
+          && request.resource.data.attemptCount == resource.data.attemptCount + 1;
+      }
+
+      function isRatingAggregateUpdate() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        let newSum = request.resource.data.ratingSum;
+        let oldSum = resource.data.ratingSum;
+        let newCount = request.resource.data.ratingCount;
+        let oldCount = resource.data.ratingCount;
+        let newAvg = request.resource.data.averageRating;
+
+        let isNewRating = (newCount == oldCount + 1)
+          && (newSum >= oldSum + 1)
+          && (newSum <= oldSum + 5);
+
+        let isEditedRating = (newCount == oldCount)
+          && (oldCount > 0)
+          && (newSum >= oldSum - 4)
+          && (newSum <= oldSum + 4);
+
+        return resource.data.authorId != request.auth.uid
+          && changed.hasOnly(['ratingSum', 'ratingCount', 'averageRating'])
+          && newSum is int
+          && newCount is int
+          && newAvg is number
+          && newAvg >= 1
+          && newAvg <= 5
+          && newSum >= newCount
+          && newSum <= newCount * 5
+          && (isNewRating || isEditedRating);
+      }
+    }
+
+    match /attempts/{attemptId} {
+      allow read: if isVerified() && resource.data.userId == request.auth.uid;
+
+      allow create: if isVerified()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.quizId is string
+        && exists(/databases/$(database)/documents/quizzes/$(request.resource.data.quizId))
+        && request.resource.data.quizTitle is string
+        && request.resource.data.totalQuestions is int
+        && request.resource.data.totalQuestions >= 1
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= request.resource.data.totalQuestions
+        && request.resource.data.percentage is number
+        && request.resource.data.percentage >= 0
+        && request.resource.data.percentage <= 100;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /ratings/{ratingId} {
+      allow read: if isVerified();
+
+      allow create: if isVerified()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.quizId is string
+        && ratingId == request.resource.data.quizId + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/quizzes/$(request.resource.data.quizId))
+        && get(/databases/$(database)/documents/quizzes/$(request.resource.data.quizId)).data.authorId != request.auth.uid
+        && request.resource.data.quizAuthorId == get(/databases/$(database)/documents/quizzes/$(request.resource.data.quizId)).data.authorId
+        && request.resource.data.score is int
+        && request.resource.data.score >= 1
+        && request.resource.data.score <= 5;
+
+      allow update: if isVerified()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.quizId == resource.data.quizId
+        && request.resource.data.quizAuthorId == resource.data.quizAuthorId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.score is int
+        && request.resource.data.score >= 1
+        && request.resource.data.score <= 5;
+
+      allow delete: if isVerified() && resource.data.userId == request.auth.uid;
+    }
+  }
+}
