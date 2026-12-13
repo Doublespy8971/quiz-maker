@@ -1,9 +1,12 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import Card from './Card';
 import TagChip from './TagChip';
+import PressableScale from './PressableScale';
+import { hapticLight } from '../utils/haptics';
+import { FONTS } from '../utils/typography';
 
 export default function QuizCard({ quiz, onPress }) {
     const { theme } = useTheme();
@@ -12,17 +15,43 @@ export default function QuizCard({ quiz, onPress }) {
         quiz.ratingCount > 0 ? `${avg.toFixed(1)} (${quiz.ratingCount})` : 'New';
 
     return (
-        <TouchableOpacity onPress={onPress} activeOpacity={0.8}>
+        <PressableScale
+            activeScale={0.98}
+            onPress={() => {
+                hapticLight();
+                if (onPress) onPress();
+            }}
+        >
             <Card style={styles.card}>
                 <View style={styles.topRow}>
-                    <Text
-                        style={[styles.courseBadge, { color: theme.accent }]}
-                        numberOfLines={1}
+                    <View
+                        style={[
+                            styles.coursePill,
+                            { backgroundColor: theme.accentSoft },
+                        ]}
                     >
-                        {quiz.courseCode} • {quiz.major}
-                    </Text>
+                        <Text
+                            style={[styles.courseBadge, { color: theme.accent }]}
+                            numberOfLines={1}
+                        >
+                            {quiz.courseCode} • {quiz.major}
+                        </Text>
+                    </View>
+
                     {quiz.isAiAssisted ? (
-                        <Text style={[styles.aiTag, { color: theme.textMuted }]}>AI Draft</Text>
+                        <View
+                            style={[
+                                styles.aiPill,
+                                { borderColor: theme.border, backgroundColor: theme.background },
+                            ]}
+                        >
+                            <Ionicons
+                                name="sparkles-outline"
+                                size={11}
+                                color={theme.textMuted}
+                            />
+                            <Text style={[styles.aiTag, { color: theme.textMuted }]}>AI</Text>
+                        </View>
                     ) : null}
                 </View>
 
@@ -57,7 +86,11 @@ export default function QuizCard({ quiz, onPress }) {
 
                     <View style={styles.statsRow}>
                         <View style={styles.statItem}>
-                            <Ionicons name="help-circle-outline" size={14} color={theme.textMuted} />
+                            <Ionicons
+                                name="help-circle-outline"
+                                size={14}
+                                color={theme.textMuted}
+                            />
                             <Text style={[styles.statText, { color: theme.textMuted }]}>
                                 {quiz.questionCount || quiz.questions?.length || 0} Qs
                             </Text>
@@ -71,7 +104,11 @@ export default function QuizCard({ quiz, onPress }) {
                         </View>
 
                         <View style={styles.statItem}>
-                            <Ionicons name="people-outline" size={14} color={theme.textMuted} />
+                            <Ionicons
+                                name="people-outline"
+                                size={14}
+                                color={theme.textMuted}
+                            />
                             <Text style={[styles.statText, { color: theme.textMuted }]}>
                                 {quiz.attemptCount || 0}
                             </Text>
@@ -79,13 +116,13 @@ export default function QuizCard({ quiz, onPress }) {
                     </View>
                 </View>
             </Card>
-        </TouchableOpacity>
+        </PressableScale>
     );
 }
 
 const styles = StyleSheet.create({
     card: {
-        gap: 8,
+        gap: 9,
     },
     topRow: {
         flexDirection: 'row',
@@ -93,28 +130,44 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 8,
     },
+    coursePill: {
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 999,
+        flexShrink: 1,
+    },
     courseBadge: {
-        fontSize: 12,
-        fontWeight: '700',
-        flex: 1,
+        fontSize: 11.5,
+        fontFamily: FONTS.bold,
+    },
+    aiPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+        paddingHorizontal: 7,
+        paddingVertical: 3,
+        borderRadius: 999,
+        borderWidth: 1,
     },
     aiTag: {
-        fontSize: 11,
-        fontWeight: '600',
+        fontSize: 10.5,
+        fontFamily: FONTS.semibold,
     },
     title: {
         fontSize: 17,
-        fontWeight: '700',
+        fontFamily: FONTS.bold,
+        lineHeight: 23,
     },
     description: {
         fontSize: 13,
-        lineHeight: 18,
+        fontFamily: FONTS.regular,
+        lineHeight: 19,
     },
     tagsRow: {
         flexDirection: 'row',
         flexWrap: 'wrap',
         gap: 6,
-        marginTop: 2,
+        marginTop: 1,
     },
     footer: {
         flexDirection: 'row',
@@ -127,6 +180,7 @@ const styles = StyleSheet.create({
     },
     author: {
         fontSize: 12,
+        fontFamily: FONTS.medium,
         flex: 1,
     },
     statsRow: {
@@ -141,6 +195,7 @@ const styles = StyleSheet.create({
     },
     statText: {
         fontSize: 12,
-        fontWeight: '600',
+        fontFamily: FONTS.semibold,
+        fontVariant: ['tabular-nums'],
     },
 });

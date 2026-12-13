@@ -1,36 +1,39 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import {
-    ActivityIndicator,
     FlatList,
     RefreshControl,
     ScrollView,
     StyleSheet,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import QuizCard from '../../components/QuizCard';
 import TagChip from '../../components/TagChip';
 import Button from '../../components/Button';
+import PressableScale from '../../components/PressableScale';
+import EmptyState from '../../components/EmptyState';
+import FilterBottomSheet from '../../components/FilterBottomSheet';
+import { SkeletonList } from '../../components/SkeletonLoader';
 import { fetchQuizzesPage } from '../../services/quizService';
-import {
-    FILTER_TYPES,
-    PRESET_COURSES,
-    PRESET_MAJORS,
-    PRESET_TAGS,
-    SORT_OPTIONS,
-} from '../../utils/constants';
+import { SORT_OPTIONS } from '../../utils/constants';
 import { getFirebaseErrorMessage } from '../../utils/firebaseErrors';
+import { hapticLight, hapticSelection } from '../../utils/haptics';
+import { FONTS } from '../../utils/typography';
 
 export default function HomeFeedScreen({ navigation }) {
+    const { user, userProfile } = useAuth();
     const { theme } = useTheme();
+    const insets = useSafeAreaInsets();
 
     const [sortBy, setSortBy] = useState('newest');
     const [filterType, setFilterType] = useState('all');
     const [filterValue, setFilterValue] = useState('');
-    const [customFilterInput, setCustomFilterInput] = useState('');
+    const [filterSheetVisible, setFilterSheetVisible] = useState(false);
 
     const [quizzes, setQuizzes] = useState([]);
     const [lastDoc, setLastDoc] = useState(null);
@@ -40,6 +43,10 @@ export default function HomeFeedScreen({ navigation }) {
     const [refreshing, setRefreshing] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
+
+    useLayoutEffect(() => {
+        navigation.setOptions({ headerShown: false });
+    }, [navigation]);
 
     const loadFeed = useCallback(
         async ({ reset = true, cursor = null, isRefresh = false } = {}) => {
@@ -63,7 +70,9 @@ export default function HomeFeedScreen({ navigation }) {
                     lastDoc: reset ? null : cursor,
                 });
 
-                setQuizzes((prev) => (reset ? result.items : [...prev, ...result.items]));
+                setQuizzes((prev) =>
+                    reset ? result.items : [...prev, ...result.items]
+                );
                 setLastDoc(result.lastDoc);
                 setHasMore(result.hasMore);
             } catch (error) {
@@ -81,114 +90,89 @@ export default function HomeFeedScreen({ navigation }) {
         loadFeed({ reset: true });
     }, [loadFeed]);
 
-    function handleSelectFilterType(nextType) {
+    function handleApplyFilter(nextType, nextValue) {
         setFilterType(nextType);
+        setFilterValue(nextValue);
+    }
+
+    function handleClearFilter() {
+        hapticSelection();
+        setFilterType('all');
         setFilterValue('');
-        setCustomFilterInput('');
     }
 
-    function handleApplyCustomFilter() {
-        const cleaned = customFilterInput.trim();
-        setFilterValue(cleaned);
-    }
+    const fullName = userProfile?.displayName || user?.displayName || '';
+    const firstName = fullName.trim().split(/\s+/)[0] || '';
+    const hasActiveFilter = filterType !== 'all' && Boolean(filterValue);
 
-    function renderFilterOptions() {
-        if (filterType === 'all') return null;
-
-        const presets =
-            filterType === 'major'
-                ? PRESET_MAJORS
-                : filterType === 'courseCode'
-                    ? PRESET_COURSES
-                    : PRESET_TAGS;
-
-        const placeholder =
-            filterType === 'major'
-                ? 'Exact major (e.g. Computer Science)'
-                : filterType === 'courseCode'
-                    ? 'Exact course code (e.g. CSC241)'
-                    : 'Exact lowercase tag (e.g. oop)';
-
-        return (
-            <View style={styles.filterPanel}>
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.chipsRow}
-                >
-                    {presets.map((preset) => {
-                        const active = filterValue.toLowerCase() === preset.toLowerCase();
-                        return (
-                            <TagChip
-                                key={preset}
-                                label={filterType === 'tag' ? `#${preset}` : preset}
-                                selected={active}
-                                onPress={() => {
-                                    const nextVal = active ? '' : preset;
-                                    setFilterValue(nextVal);
-                                    setCustomFilterInput(nextVal);
-                                }}
-                            />
-                        );
-                    })}
-                </ScrollView>
-
-                <View style={styles.customFilterRow}>
-                    <TextInput
-                        value={customFilterInput}
-                        onChangeText={setCustomFilterInput}
-                        placeholder={placeholder}
-                        placeholderTextColor={theme.textMuted}
-                        autoCapitalize={filterType === 'courseCode' ? 'characters' : 'none'}
-                        autoCorrect={false}
-                        onSubmitEditing={handleApplyCustomFilter}
-                        style={[
-                            styles.customInput,
-                            {
-                                backgroundColor: theme.surface,
-                                borderColor: theme.border,
-                                color: theme.text,
-                            },
-                        ]}
-                    />
-                    <TouchableOpacity
-                        onPress={handleApplyCustomFilter}
-                        style={[styles.applyBtn, { backgroundColor: theme.accent }]}
-                    >
-                        <Text style={[styles.applyBtnText, { color: theme.accentText }]}>
-                            Apply
-                        </Text>
-                    </TouchableOpacity>
-                    {filterValue ? (
-                        <TouchableOpacity
-                            onPress={() => {
-                                setFilterValue('');
-                                setCustomFilterInput('');
-                            }}
-                            style={[styles.clearBtn, { borderColor: theme.border }]}
-                        >
-                            <Text style={{ color: theme.textMuted, fontSize: 12, fontWeight: '600' }}>
-                                Clear
-                            </Text>
-                        </TouchableOpacity>
-                    ) : null}
-                </View>
-            </View>
-        );
-    }
+    const activeFilterLabel =
+        filterType === 'major'
+            ? `Major: ${filterValue}`
+            : filterType === 'courseCode'
+                ? `Course: ${filterValue.toUpperCase()}`
+                : `Tag: #${filterValue.toLowerCase()}`;
 
     return (
         <View style={[styles.container, { backgroundColor: theme.background }]}>
             <View
                 style={[
-                    styles.controls,
-                    { backgroundColor: theme.surface, borderBottomColor: theme.border },
+                    styles.header,
+                    {
+                        paddingTop: Math.max(insets.top + 10, 18),
+                        backgroundColor: theme.surface,
+                        borderBottomColor: theme.border,
+                    },
                 ]}
             >
+                <View style={styles.greetingRow}>
+                    <View style={styles.greetingText}>
+                        <Text
+                            style={[styles.greetingTitle, { color: theme.text }]}
+                            numberOfLines={1}
+                        >
+                            {firstName ? `Hi, ${firstName}` : 'Explore Quizzes'}
+                        </Text>
+                        <Text style={[styles.greetingSubtitle, { color: theme.textMuted }]}>
+                            Find a course quiz or test yourself
+                        </Text>
+                    </View>
+
+                    <PressableScale
+                        activeScale={0.94}
+                        onPress={() => {
+                            hapticLight();
+                            setFilterSheetVisible(true);
+                        }}
+                        contentStyle={[
+                            styles.filterBtn,
+                            {
+                                backgroundColor: hasActiveFilter
+                                    ? theme.accent
+                                    : theme.background,
+                                borderColor: hasActiveFilter ? theme.accent : theme.border,
+                            },
+                        ]}
+                    >
+                        <Ionicons
+                            name="options-outline"
+                            size={17}
+                            color={hasActiveFilter ? theme.accentText : theme.text}
+                        />
+                        <Text
+                            style={[
+                                styles.filterBtnText,
+                                { color: hasActiveFilter ? theme.accentText : theme.text },
+                            ]}
+                        >
+                            {hasActiveFilter ? 'Filter (1)' : 'Filter'}
+                        </Text>
+                    </PressableScale>
+                </View>
+
                 <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.chipsRow}
+                    contentContainerStyle={styles.sortRow}
                 >
                     {SORT_OPTIONS.map((option) => (
                         <TagChip
@@ -200,37 +184,41 @@ export default function HomeFeedScreen({ navigation }) {
                     ))}
                 </ScrollView>
 
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.chipsRow}
-                >
-                    {FILTER_TYPES.map((type) => (
-                        <TagChip
-                            key={type.id}
-                            label={`Filter: ${type.label}`}
-                            selected={filterType === type.id}
-                            compact
-                            onPress={() => handleSelectFilterType(type.id)}
-                        />
-                    ))}
-                </ScrollView>
-
-                {renderFilterOptions()}
+                {hasActiveFilter ? (
+                    <View style={styles.activeFilterWrap}>
+                        <TouchableOpacity
+                            activeOpacity={0.75}
+                            onPress={handleClearFilter}
+                            style={[
+                                styles.activePill,
+                                {
+                                    backgroundColor: theme.accentSoft,
+                                    borderColor: theme.accent,
+                                },
+                            ]}
+                        >
+                            <Text
+                                style={[styles.activePillText, { color: theme.accent }]}
+                                numberOfLines={1}
+                            >
+                                {activeFilterLabel}
+                            </Text>
+                            <Ionicons name="close-circle" size={16} color={theme.accent} />
+                        </TouchableOpacity>
+                    </View>
+                ) : null}
             </View>
 
             {errorMessage ? (
-                <View style={styles.centerBox}>
-                    <Text style={[styles.errorText, { color: theme.danger }]}>
-                        {errorMessage}
-                    </Text>
-                    <Button title="Try Again" onPress={() => loadFeed({ reset: true })} />
-                </View>
+                <EmptyState
+                    icon="cloud-offline-outline"
+                    title="Could not load quizzes"
+                    subtitle={errorMessage}
+                    actionLabel="Try Again"
+                    onAction={() => loadFeed({ reset: true })}
+                />
             ) : loading ? (
-                <View style={styles.centerBox}>
-                    <ActivityIndicator size="large" color={theme.accent} />
-                    <Text style={{ color: theme.textMuted }}>Loading quizzes...</Text>
-                </View>
+                <SkeletonList count={4} />
             ) : (
                 <FlatList
                     data={quizzes}
@@ -255,16 +243,25 @@ export default function HomeFeedScreen({ navigation }) {
                         />
                     )}
                     ListEmptyComponent={
-                        <View style={styles.emptyBox}>
-                            <Text style={[styles.emptyTitle, { color: theme.text }]}>
-                                No quizzes found
-                            </Text>
-                            <Text style={[styles.emptySubtitle, { color: theme.textMuted }]}>
-                                {filterValue
-                                    ? `No quizzes match "${filterValue}". Try clearing your filter or switching tabs.`
-                                    : 'No quizzes have been published yet.'}
-                            </Text>
-                        </View>
+                        <EmptyState
+                            icon={hasActiveFilter ? 'funnel-outline' : 'school-outline'}
+                            title={
+                                hasActiveFilter
+                                    ? 'No matching quizzes'
+                                    : 'No quizzes published yet'
+                            }
+                            subtitle={
+                                hasActiveFilter
+                                    ? `Nothing matched "${filterValue}". Clear your filter to browse all quizzes.`
+                                    : 'Be the first to share a quiz for your course.'
+                            }
+                            actionLabel={hasActiveFilter ? 'Clear Filter' : 'Create a Quiz'}
+                            onAction={
+                                hasActiveFilter
+                                    ? handleClearFilter
+                                    : () => navigation.navigate('CreateTab')
+                            }
+                        />
                     }
                     ListFooterComponent={
                         hasMore ? (
@@ -279,88 +276,89 @@ export default function HomeFeedScreen({ navigation }) {
                     }
                 />
             )}
+
+            <FilterBottomSheet
+                visible={filterSheetVisible}
+                activeType={filterType}
+                activeValue={filterValue}
+                onClose={() => setFilterSheetVisible(false)}
+                onApply={handleApplyFilter}
+                onClear={handleClearFilter}
+            />
         </View>
     );
 }
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
-    controls: {
-        paddingVertical: 10,
+    header: {
         borderBottomWidth: 1,
-        gap: 8,
+        paddingBottom: 12,
+        gap: 12,
     },
-    chipsRow: {
-        paddingHorizontal: 16,
-        gap: 8,
-    },
-    filterPanel: {
-        gap: 8,
-    },
-    customFilterRow: {
+    greetingRow: {
         flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 16,
+        gap: 12,
+    },
+    greetingText: {
+        flex: 1,
+        gap: 2,
+    },
+    greetingTitle: {
+        fontSize: 22,
+        fontFamily: FONTS.extrabold,
+    },
+    greetingSubtitle: {
+        fontSize: 13,
+        fontFamily: FONTS.regular,
+    },
+    filterBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 13,
+        paddingVertical: 9,
+        borderRadius: 12,
+        borderWidth: 1,
+    },
+    filterBtnText: {
+        fontSize: 13,
+        fontFamily: FONTS.semibold,
+    },
+    sortRow: {
         paddingHorizontal: 16,
         gap: 8,
     },
-    customInput: {
-        flex: 1,
+    activeFilterWrap: {
+        paddingHorizontal: 16,
+        flexDirection: 'row',
+    },
+    activePill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 11,
+        paddingVertical: 6,
+        borderRadius: 999,
         borderWidth: 1,
-        borderRadius: 10,
-        paddingHorizontal: 12,
-        height: 40,
-        fontSize: 13,
+        maxWidth: '100%',
     },
-    applyBtn: {
-        height: 40,
-        paddingHorizontal: 14,
-        borderRadius: 10,
-        justifyContent: 'center',
-    },
-    applyBtnText: {
-        fontSize: 13,
-        fontWeight: '600',
-    },
-    clearBtn: {
-        height: 40,
-        paddingHorizontal: 10,
-        borderRadius: 10,
-        borderWidth: 1,
-        justifyContent: 'center',
+    activePillText: {
+        fontSize: 12.5,
+        fontFamily: FONTS.semibold,
+        flexShrink: 1,
     },
     listContent: {
         padding: 16,
         gap: 12,
         flexGrow: 1,
-    },
-    centerBox: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 24,
-        gap: 12,
-    },
-    errorText: {
-        textAlign: 'center',
-        fontSize: 14,
-    },
-    emptyBox: {
-        alignItems: 'center',
-        paddingVertical: 48,
-        paddingHorizontal: 20,
-        gap: 8,
-    },
-    emptyTitle: {
-        fontSize: 18,
-        fontWeight: '700',
-    },
-    emptySubtitle: {
-        fontSize: 14,
-        textAlign: 'center',
-        lineHeight: 20,
+        paddingBottom: 28,
     },
     loadMoreBtn: {
         marginTop: 6,
-        marginBottom: 20,
+        marginBottom: 12,
     },
 });

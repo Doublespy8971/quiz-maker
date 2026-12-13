@@ -1,6 +1,9 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
+import PressableScale from './PressableScale';
+import { hapticSelection } from '../utils/haptics';
+import { FONTS } from '../utils/typography';
 
 export default function TagChip({
     label,
@@ -11,14 +14,13 @@ export default function TagChip({
 }) {
     const { theme } = useTheme();
 
-    const containerStyle = [
+    const chipStyle = [
         styles.chip,
         compact && styles.compact,
         {
             backgroundColor: selected ? theme.accent : theme.background,
             borderColor: selected ? theme.accent : theme.border,
         },
-        style,
     ];
 
     const textStyle = [
@@ -29,26 +31,30 @@ export default function TagChip({
 
     if (!onPress) {
         return (
-            <View style={containerStyle}>
+            <View style={[chipStyle, style]}>
                 <Text style={textStyle}>{label}</Text>
             </View>
         );
     }
 
     return (
-        <TouchableOpacity
-            onPress={onPress}
-            activeOpacity={0.75}
-            style={containerStyle}
+        <PressableScale
+            activeScale={0.93}
+            style={style}
+            contentStyle={chipStyle}
+            onPress={() => {
+                hapticSelection();
+                onPress();
+            }}
         >
             <Text style={textStyle}>{label}</Text>
-        </TouchableOpacity>
+        </PressableScale>
     );
 }
 
 const styles = StyleSheet.create({
     chip: {
-        paddingHorizontal: 12,
+        paddingHorizontal: 13,
         paddingVertical: 7,
         borderRadius: 999,
         borderWidth: 1,
@@ -60,9 +66,10 @@ const styles = StyleSheet.create({
     },
     text: {
         fontSize: 13,
-        fontWeight: '600',
+        fontFamily: FONTS.semibold,
     },
     compactText: {
         fontSize: 11,
+        fontFamily: FONTS.medium,
     },
 });

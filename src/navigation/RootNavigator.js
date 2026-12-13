@@ -7,6 +7,7 @@ import {
 } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { FONTS } from '../utils/typography';
 import AuthStack from './AuthStack';
 import MainTabs from './MainTabs';
 
@@ -14,16 +15,25 @@ export default function RootNavigator() {
     const { user, isVerified, initializing } = useAuth();
     const { theme, isThemeReady } = useTheme();
 
+    const baseTheme = theme.isDark ? DarkTheme : DefaultTheme;
+
     const navigationTheme = {
-        ...(theme.isDark ? DarkTheme : DefaultTheme),
+        ...baseTheme,
         colors: {
-            ...(theme.isDark ? DarkTheme.colors : DefaultTheme.colors),
+            ...baseTheme.colors,
             primary: theme.accent,
             background: theme.background,
             card: theme.surface,
             text: theme.text,
             border: theme.border,
             notification: theme.accent,
+        },
+        fonts: {
+            ...baseTheme.fonts,
+            regular: { fontFamily: FONTS.regular, fontWeight: '400' },
+            medium: { fontFamily: FONTS.medium, fontWeight: '500' },
+            bold: { fontFamily: FONTS.bold, fontWeight: '700' },
+            heavy: { fontFamily: FONTS.extrabold, fontWeight: '800' },
         },
     };
 
@@ -60,5 +70,6 @@ const styles = StyleSheet.create({
     },
     loaderText: {
         fontSize: 14,
+        fontFamily: FONTS.medium,
     },
 });

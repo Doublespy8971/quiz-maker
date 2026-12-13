@@ -6,22 +6,28 @@ import {
     Text,
     View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
 import Card from '../../components/Card';
 import Button from '../../components/Button';
 import StarRating from '../../components/StarRating';
+import ScoreRing from '../../components/ScoreRing';
 import {
     getUserRatingForQuiz,
     submitQuizRating,
 } from '../../services/ratingService';
 import { getFirebaseErrorMessage } from '../../utils/firebaseErrors';
+import { hapticSuccess } from '../../utils/haptics';
+import { FONTS } from '../../utils/typography';
 
 export default function ResultRateScreen({ navigation, route }) {
     const { quiz, score, totalQuestions, percentage, selectedAnswers } =
         route.params;
     const { user } = useAuth();
     const { theme } = useTheme();
+    const { showToast } = useToast();
 
     const isOwnQuiz = user?.uid === quiz.authorId;
 
@@ -30,11 +36,14 @@ export default function ResultRateScreen({ navigation, route }) {
     const [selectedStars, setSelectedStars] = useState(0);
     const [hasExistingRating, setHasExistingRating] = useState(false);
     const [savingRating, setSavingRating] = useState(false);
-    const [ratingFeedback, setRatingFeedback] = useState(null);
     const [quizStats, setQuizStats] = useState({
         averageRating: Number(quiz.averageRating || 0),
         ratingCount: Number(quiz.ratingCount || 0),
     });
+
+    useEffect(() => {
+        hapticSuccess();
+    }, []);
 
     useEffect(() => {
         if (isOwnQuiz) return;
@@ -62,7 +71,6 @@ export default function ResultRateScreen({ navigation, route }) {
 
     async function handleSaveRating() {
         if (selectedStars < 1 || selectedStars > 5) return;
-        setRatingFeedback(null);
         setSavingRating(true);
 
         try {
@@ -77,44 +85,57 @@ export default function ResultRateScreen({ navigation, route }) {
                 averageRating: updated.averageRating,
                 ratingCount: updated.ratingCount,
             });
-            setRatingFeedback({
-                type: 'success',
-                text: updated.updatedExisting
-                    ? `Rating updated to ${selectedStars}/5.`
-                    : `Thanks for rating ${selectedStars}/5.`,
-            });
+
+            showToast(
+                updated.updatedExisting
+                    ? `Rating updated to ${selectedStars}/5`
+                    : `Thanks for rating ${selectedStars}/5`,
+                'success'
+            );
         } catch (error) {
-            setRatingFeedback({
-                type: 'danger',
-                text: getFirebaseErrorMessage(error),
-            });
+            showToast(getFirebaseErrorMessage(error), 'error');
         } finally {
             setSavingRating(false);
         }
     }
 
-    const scoreColor =
-        percentage >= 70
-            ? theme.success
-            : percentage >= 40
-                ? theme.warning
-                : theme.danger;
+    const verdictLabel =
+        percentage >= 85
+            ? 'Excellent work!'
+            : percentage >= 70
+                ? 'Great job!'
+                : percentage >= 40
+                    ? 'Solid effort'
+                    : 'Keep practicing';
 
     return (
         <ScrollView
             style={{ backgroundColor: theme.background }}
             contentContainerStyle={styles.container}
+            showsVerticalScrollIndicator={false}
         >
             <Card style={styles.scoreCard}>
-                <Text style={[styles.quizTitle, { color: theme.textMuted }]}>
+                <Text
+                    style={[styles.quizTitle, { color: theme.textMuted }]}
+                    numberOfLines={2}
+                >
                     {quiz.title}
                 </Text>
-                <Text style={[styles.percentage, { color: scoreColor }]}>
-                    {percentage}%
-                </Text>
-                <Text style={[styles.scoreText, { color: theme.text }]}>
-                    You scored {score} out of {totalQuestions}
-                </Text>
+
+                <ScoreRing
+                    percentage={percentage}
+                    score={score}
+                    totalQuestions={totalQuestions}
+                />
+
+                <View
+                    style={[styles.verdictPill, { backgroundColor: theme.accentSoft }]}
+                >
+                    <Text style={[styles.verdictText, { color: theme.accent }]}>
+                        {verdictLabel}
+                    </Text>
+                </View>
+
                 <Text style={[styles.savedNote, { color: theme.textMuted }]}>
                     Attempt saved to your Profile history.
                 </Text>
@@ -154,22 +175,6 @@ export default function ResultRateScreen({ navigation, route }) {
                                 : 'No ratings yet'}
                         </Text>
 
-                        {ratingFeedback ? (
-                            <Text
-                                style={[
-                                    styles.feedbackText,
-                                    {
-                                        color:
-                                            ratingFeedback.type === 'success'
-                                                ? theme.success
-                                                : theme.danger,
-                                    },
-                                ]}
-                            >
-                                {ratingFeedback.text}
-                            </Text>
-                        ) : null}
-
                         <Button
                             title={hasExistingRating ? 'Update Rating' : 'Submit Rating'}
                             disabled={selectedStars === 0}
@@ -193,10 +198,26 @@ export default function ResultRateScreen({ navigation, route }) {
                         const isCorrect = chosenIndex === q.correctIndex;
 
                         return (
-                            <Card key={q.id || idx} style={styles.reviewCard}>
-                                <Text style={[styles.reviewQ, { color: theme.text }]}>
-                                    {idx + 1}. {q.prompt}
-                                </Text>
+                            <Card
+                                key={q.id || idx}
+                                style={[
+                                    styles.reviewCard,
+                                    {
+                                        borderLeftWidth: 4,
+                                        borderLeftColor: isCorrect ? theme.success : theme.danger,
+                                    },
+                                ]}
+                            >
+                                <View style={styles.reviewTop}>
+                                    <Text style={[styles.reviewQ, { color: theme.text }]}>
+                                        {idx + 1}. {q.prompt}
+                                    </Text>
+                                    <Ionicons
+                                        name={isCorrect ? 'checkmark-circle' : 'close-circle'}
+                                        size={20}
+                                        color={isCorrect ? theme.success : theme.danger}
+                                    />
+                                </View>
 
                                 <Text
                                     style={[
@@ -204,8 +225,7 @@ export default function ResultRateScreen({ navigation, route }) {
                                         { color: isCorrect ? theme.success : theme.danger },
                                     ]}
                                 >
-                                    Your answer: {q.options[chosenIndex] ?? 'No answer'}{' '}
-                                    {isCorrect ? '✓' : '✗'}
+                                    Your answer: {q.options[chosenIndex] ?? 'No answer'}
                                 </Text>
 
                                 {!isCorrect ? (
@@ -242,35 +262,38 @@ const styles = StyleSheet.create({
     },
     scoreCard: {
         alignItems: 'center',
-        gap: 6,
+        gap: 12,
         paddingVertical: 22,
     },
     quizTitle: {
         fontSize: 14,
-        fontWeight: '600',
+        fontFamily: FONTS.semibold,
         textAlign: 'center',
+        paddingHorizontal: 8,
     },
-    percentage: {
-        fontSize: 48,
-        fontWeight: '800',
+    verdictPill: {
+        paddingHorizontal: 14,
+        paddingVertical: 6,
+        borderRadius: 999,
     },
-    scoreText: {
-        fontSize: 17,
-        fontWeight: '700',
+    verdictText: {
+        fontSize: 13.5,
+        fontFamily: FONTS.bold,
     },
     savedNote: {
         fontSize: 12,
-        marginTop: 4,
+        fontFamily: FONTS.regular,
     },
     ratingCard: {
         gap: 10,
     },
     sectionTitle: {
         fontSize: 17,
-        fontWeight: '700',
+        fontFamily: FONTS.bold,
     },
     mutedNote: {
         fontSize: 13,
+        fontFamily: FONTS.regular,
         lineHeight: 19,
     },
     starsCenter: {
@@ -279,12 +302,9 @@ const styles = StyleSheet.create({
     },
     avgLine: {
         fontSize: 13,
+        fontFamily: FONTS.medium,
         textAlign: 'center',
-    },
-    feedbackText: {
-        fontSize: 13,
-        fontWeight: '600',
-        textAlign: 'center',
+        fontVariant: ['tabular-nums'],
     },
     reviewList: {
         gap: 10,
@@ -292,13 +312,21 @@ const styles = StyleSheet.create({
     reviewCard: {
         gap: 6,
     },
+    reviewTop: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        justifyContent: 'space-between',
+        gap: 10,
+    },
     reviewQ: {
-        fontSize: 15,
-        fontWeight: '700',
+        flex: 1,
+        fontSize: 14.5,
+        fontFamily: FONTS.bold,
+        lineHeight: 21,
     },
     reviewLine: {
         fontSize: 13,
-        fontWeight: '600',
+        fontFamily: FONTS.semibold,
     },
     actions: {
         gap: 10,

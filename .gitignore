@@ -50,3 +50,10 @@ serviceAccountKey.json
 
 # Firebase local project config
 .firebaserc
+
+# Local environment & private keys (never commit)
+.env
+.env*.local
+!.env.example
+serviceAccountKey.json
+.firebaserc
