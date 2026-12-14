@@ -1,8 +1,11 @@
 import React from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Easing, Platform, StyleSheet, View } from 'react-native';
 import { getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import {
+    CardStyleInterpolators,
+    createStackNavigator,
+} from '@react-navigation/stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
@@ -19,23 +22,51 @@ import ProfileHistoryScreen from '../screens/profile/ProfileHistoryScreen';
 import SettingsScreen from '../screens/profile/SettingsScreen';
 
 const Tab = createBottomTabNavigator();
-const ExploreStackNav = createNativeStackNavigator();
-const CreateStackNav = createNativeStackNavigator();
-const ProfileStackNav = createNativeStackNavigator();
+const ExploreStackNav = createStackNavigator();
+const CreateStackNav = createStackNavigator();
+const ProfileStackNav = createStackNavigator();
 
 const HIDE_TAB_BAR_ROUTES = new Set(['QuizRunner', 'ResultRate']);
+
+const FAST_TRANSITION_SPEC = {
+    open: {
+        animation: 'timing',
+        config: {
+            duration: 200,
+            easing: Easing.out(Easing.cubic),
+        },
+    },
+    close: {
+        animation: 'timing',
+        config: {
+            duration: 170,
+            easing: Easing.inOut(Easing.cubic),
+        },
+    },
+};
 
 function useStackScreenOptions() {
     const { theme } = useTheme();
     return {
-        headerStyle: { backgroundColor: theme.surface },
+        headerStyle: {
+            backgroundColor: theme.surface,
+            elevation: 0,
+            shadowOpacity: 0,
+        },
         headerTintColor: theme.text,
         headerTitleStyle: {
             fontFamily: FONTS.bold,
             fontSize: 17,
         },
+        headerRightContainerStyle: {
+            paddingRight: 16,
+        },
         headerShadowVisible: false,
-        contentStyle: { backgroundColor: theme.background },
+        headerBackTitleVisible: false,
+        detachPreviousScreen: false,
+        transitionSpec: FAST_TRANSITION_SPEC,
+        cardStyle: { backgroundColor: theme.background },
+        cardStyleInterpolator: CardStyleInterpolators.forHorizontalIOS,
     };
 }
 
@@ -51,17 +82,29 @@ function ExploreStack() {
             <ExploreStackNav.Screen
                 name="QuizDetail"
                 component={QuizDetailScreen}
-                options={{ title: 'Quiz Details' }}
+                options={{
+                    title: 'Quiz Details',
+                    cardStyleInterpolator: CardStyleInterpolators.forHorizontalIOS,
+                }}
             />
             <ExploreStackNav.Screen
                 name="QuizRunner"
                 component={QuizRunnerScreen}
-                options={{ title: 'Taking Quiz' }}
+                options={{
+                    title: 'Taking Quiz',
+                    gestureEnabled: false,
+                    cardStyleInterpolator: CardStyleInterpolators.forVerticalIOS,
+                }}
             />
             <ExploreStackNav.Screen
                 name="ResultRate"
                 component={ResultRateScreen}
-                options={{ title: 'Quiz Results', headerBackVisible: false }}
+                options={{
+                    title: 'Quiz Results',
+                    headerLeft: () => null,
+                    gestureEnabled: false,
+                    cardStyleInterpolator: CardStyleInterpolators.forFadeFromBottomAndroid,
+                }}
             />
         </ExploreStackNav.Navigator>
     );
@@ -79,12 +122,18 @@ function CreateStack() {
             <CreateStackNav.Screen
                 name="AiGenerator"
                 component={AiGeneratorScreen}
-                options={{ title: 'Generate with AI' }}
+                options={{
+                    title: 'Generate with AI',
+                    cardStyleInterpolator: CardStyleInterpolators.forHorizontalIOS,
+                }}
             />
             <CreateStackNav.Screen
                 name="QuizEditor"
                 component={QuizEditorScreen}
-                options={{ title: 'Quiz Editor' }}
+                options={{
+                    title: 'Quiz Editor',
+                    cardStyleInterpolator: CardStyleInterpolators.forVerticalIOS,
+                }}
             />
         </CreateStackNav.Navigator>
     );
@@ -102,12 +151,18 @@ function ProfileStack() {
             <ProfileStackNav.Screen
                 name="Settings"
                 component={SettingsScreen}
-                options={{ title: 'Settings' }}
+                options={{
+                    title: 'Settings',
+                    cardStyleInterpolator: CardStyleInterpolators.forHorizontalIOS,
+                }}
             />
             <ProfileStackNav.Screen
                 name="QuizEditor"
                 component={QuizEditorScreen}
-                options={{ title: 'Edit Quiz' }}
+                options={{
+                    title: 'Edit Quiz',
+                    cardStyleInterpolator: CardStyleInterpolators.forVerticalIOS,
+                }}
             />
         </ProfileStackNav.Navigator>
     );
@@ -148,6 +203,7 @@ export default function MainTabs() {
             }}
             screenOptions={({ route }) => ({
                 headerShown: false,
+                tabBarHideOnKeyboard: true,
                 tabBarActiveTintColor: theme.accent,
                 tabBarInactiveTintColor: theme.textMuted,
                 tabBarStyle: baseTabBarStyle,

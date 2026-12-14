@@ -8,18 +8,20 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import Button from '../../components/Button';
-import Card from '../../components/Card';
 import Input from '../../components/Input';
-import StatusBanner from '../../components/StatusBanner';
 import { validateSignUpForm } from '../../utils/validators';
 import { getFirebaseErrorMessage } from '../../utils/firebaseErrors';
+import { FONTS } from '../../utils/typography';
 
 export default function SignUpScreen({ navigation }) {
     const { signUp } = useAuth();
     const { theme } = useTheme();
+    const insets = useSafeAreaInsets();
 
     const [displayName, setDisplayName] = useState('');
     const [email, setEmail] = useState('');
@@ -61,20 +63,43 @@ export default function SignUpScreen({ navigation }) {
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
             <ScrollView
-                contentContainerStyle={styles.container}
+                contentContainerStyle={[
+                    styles.container,
+                    { paddingBottom: Math.max(insets.bottom + 24, 32) },
+                ]}
                 keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
             >
                 <View style={styles.header}>
+                    <Text style={[styles.brandTag, { color: theme.accent }]}>
+                        JOIN QUIZ MAKER
+                    </Text>
                     <Text style={[styles.title, { color: theme.text }]}>
                         Create your account
                     </Text>
                     <Text style={[styles.subtitle, { color: theme.textMuted }]}>
-                        We will send a verification link to your email before you enter.
+                        We will send a quick verification link to your email before you
+                        enter.
                     </Text>
                 </View>
 
-                <Card style={styles.card}>
-                    <StatusBanner type="danger" message={formError} />
+                <View style={styles.form}>
+                    {formError ? (
+                        <View
+                            style={[
+                                styles.banner,
+                                {
+                                    borderColor: theme.danger,
+                                    backgroundColor: theme.dangerSoft,
+                                },
+                            ]}
+                        >
+                            <Ionicons name="alert-circle" size={18} color={theme.danger} />
+                            <Text style={[styles.bannerText, { color: theme.danger }]}>
+                                {formError}
+                            </Text>
+                        </View>
+                    ) : null}
 
                     <Input
                         label="Display Name"
@@ -136,11 +161,14 @@ export default function SignUpScreen({ navigation }) {
                         title="Create Account"
                         onPress={handleSignUp}
                         loading={submitting}
+                        style={styles.submitBtn}
                     />
-                </Card>
+                </View>
 
                 <View style={styles.footer}>
-                    <Text style={{ color: theme.textMuted }}>Already have an account? </Text>
+                    <Text style={[styles.footerText, { color: theme.textMuted }]}>
+                        Already have an account?{' '}
+                    </Text>
                     <TouchableOpacity
                         onPress={() => navigation.goBack()}
                         disabled={submitting}
@@ -159,31 +187,59 @@ const styles = StyleSheet.create({
     flex: { flex: 1 },
     container: {
         flexGrow: 1,
-        justifyContent: 'center',
-        padding: 20,
-        gap: 20,
+        paddingHorizontal: 24,
+        paddingTop: 8,
+        gap: 24,
     },
     header: {
         gap: 6,
     },
+    brandTag: {
+        fontSize: 12,
+        fontFamily: FONTS.extrabold,
+        letterSpacing: 1.4,
+    },
     title: {
-        fontSize: 26,
-        fontWeight: '700',
+        fontSize: 28,
+        fontFamily: FONTS.extrabold,
     },
     subtitle: {
-        fontSize: 15,
+        fontSize: 14.5,
+        fontFamily: FONTS.regular,
+        lineHeight: 21,
     },
-    card: {
-        gap: 14,
+    form: {
+        gap: 15,
+    },
+    banner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        borderWidth: 1,
+        borderRadius: 12,
+        padding: 12,
+    },
+    bannerText: {
+        flex: 1,
+        fontSize: 13,
+        fontFamily: FONTS.medium,
+        lineHeight: 18,
+    },
+    submitBtn: {
+        marginTop: 6,
     },
     footer: {
         flexDirection: 'row',
         justifyContent: 'center',
         alignItems: 'center',
+        marginTop: 4,
+    },
+    footerText: {
+        fontSize: 14,
+        fontFamily: FONTS.regular,
     },
     linkText: {
         fontSize: 14,
-        fontWeight: '600',
-        textDecorationLine: 'underline',
+        fontFamily: FONTS.bold,
     },
 });

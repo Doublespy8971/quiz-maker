@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
     KeyboardAvoidingView,
@@ -37,6 +37,158 @@ function makeEmptyQuestion() {
     };
 }
 
+const QuestionCard = React.memo(function QuestionCard({
+    question,
+    qIndex,
+    canRemoveQuestion,
+    error,
+    isRegenerating,
+    busy,
+    theme,
+    onPromptChange,
+    onSelectCorrect,
+    onOptionChange,
+    onAddOption,
+    onRemoveOption,
+    onRemoveQuestion,
+    onRegenerateQuestion,
+}) {
+    return (
+        <Card style={styles.questionCard}>
+            <View style={styles.questionTopRow}>
+                <Text style={[styles.questionTitle, { color: theme.text }]}>
+                    Question {qIndex + 1}
+                </Text>
+
+                <View style={styles.questionHeaderActions}>
+                    <TouchableOpacity
+                        disabled={busy}
+                        onPress={() => onRegenerateQuestion(qIndex)}
+                        style={styles.iconActionBtn}
+                        accessibilityLabel={`Regenerate Question ${qIndex + 1} with AI`}
+                    >
+                        {isRegenerating ? (
+                            <ActivityIndicator size="small" color={theme.accent} />
+                        ) : (
+                            <Ionicons
+                                name="sparkles-outline"
+                                size={20}
+                                color={theme.accent}
+                            />
+                        )}
+                    </TouchableOpacity>
+
+                    {canRemoveQuestion ? (
+                        <TouchableOpacity
+                            disabled={busy}
+                            onPress={() => onRemoveQuestion(qIndex)}
+                            style={styles.iconActionBtn}
+                            accessibilityLabel={`Remove Question ${qIndex + 1}`}
+                        >
+                            <Ionicons
+                                name="trash-outline"
+                                size={20}
+                                color={theme.danger}
+                            />
+                        </TouchableOpacity>
+                    ) : null}
+                </View>
+            </View>
+
+            <Input
+                value={question.prompt}
+                onChangeText={(text) => onPromptChange(qIndex, text)}
+                placeholder="Write your question here..."
+                multiline
+                inputStyle={styles.promptMultiline}
+                editable={!busy}
+            />
+
+            <Text style={[styles.hint, { color: theme.textMuted }]}>
+                Tap a letter circle to mark the 1 correct answer:
+            </Text>
+
+            {question.options.map((optText, optIndex) => {
+                const isCorrect = question.correctIndex === optIndex;
+                return (
+                    <View key={`${question.id}_opt_${optIndex}`} style={styles.optionRow}>
+                        <TouchableOpacity
+                            disabled={busy}
+                            onPress={() => onSelectCorrect(qIndex, optIndex)}
+                            style={[
+                                styles.correctToggle,
+                                {
+                                    backgroundColor: isCorrect
+                                        ? theme.success
+                                        : theme.background,
+                                    borderColor: isCorrect ? theme.success : theme.border,
+                                },
+                            ]}
+                            accessibilityLabel={`Mark option ${OPTION_LETTERS[optIndex]} as correct`}
+                        >
+                            <Text
+                                style={[
+                                    styles.letterLabel,
+                                    {
+                                        color: isCorrect
+                                            ? theme.isDark
+                                                ? theme.background
+                                                : '#FFFFFF'
+                                            : theme.text,
+                                    },
+                                ]}
+                            >
+                                {OPTION_LETTERS[optIndex]}
+                            </Text>
+                        </TouchableOpacity>
+
+                        <View style={styles.optionInputWrap}>
+                            <Input
+                                value={optText}
+                                onChangeText={(text) => onOptionChange(qIndex, optIndex, text)}
+                                placeholder={`Option ${OPTION_LETTERS[optIndex]}`}
+                                multiline
+                                inputStyle={styles.optionMultiline}
+                                editable={!busy}
+                            />
+                        </View>
+
+                        {question.options.length > 2 ? (
+                            <TouchableOpacity
+                                disabled={busy}
+                                onPress={() => onRemoveOption(qIndex, optIndex)}
+                                style={styles.removeOptBtn}
+                            >
+                                <Ionicons
+                                    name="close-circle-outline"
+                                    size={20}
+                                    color={theme.textMuted}
+                                />
+                            </TouchableOpacity>
+                        ) : null}
+                    </View>
+                );
+            })}
+
+            {question.options.length < 4 ? (
+                <TouchableOpacity
+                    disabled={busy}
+                    onPress={() => onAddOption(qIndex)}
+                    style={styles.addOptBtn}
+                >
+                    <Text style={[styles.addOptText, { color: theme.accent }]}>
+                        + Add Option
+                    </Text>
+                </TouchableOpacity>
+            ) : null}
+
+            {error ? (
+                <Text style={[styles.errorNote, { color: theme.danger }]}>{error}</Text>
+            ) : null}
+        </Card>
+    );
+});
+
 export default function QuizEditorScreen({ navigation, route }) {
     const params = route.params || {};
     const existingQuiz = params.existingQuiz || null;
@@ -60,6 +212,16 @@ export default function QuizEditorScreen({ navigation, route }) {
     const [questionErrors, setQuestionErrors] = useState({});
     const [saving, setSaving] = useState(false);
     const [regeneratingIndex, setRegeneratingIndex] = useState(null);
+
+    const formRef = useRef({});
+    formRef.current = {
+        title,
+        major,
+        courseCode,
+        questions,
+        saving,
+        regeneratingIndex,
+    };
 
     useEffect(() => {
         const source = existingQuiz || draft;
@@ -107,18 +269,119 @@ export default function QuizEditorScreen({ navigation, route }) {
 
     const parsedTags = normalizeTagsList(tagsInput, 5);
 
-    function updateQuestion(qIndex, updater) {
+    const updateQuestion = useCallback((qIndex, updater) => {
         setQuestions((prev) =>
             prev.map((q, idx) => (idx === qIndex ? updater(q) : q))
         );
-        if (questionErrors[qIndex]) {
-            setQuestionErrors((prev) => {
-                const next = { ...prev };
-                delete next[qIndex];
-                return next;
+        setQuestionErrors((prev) => {
+            if (!prev[qIndex]) return prev;
+            const next = { ...prev };
+            delete next[qIndex];
+            return next;
+        });
+    }, []);
+
+    const handlePromptChange = useCallback(
+        (qIndex, text) => {
+            updateQuestion(qIndex, (curr) => ({ ...curr, prompt: text }));
+        },
+        [updateQuestion]
+    );
+
+    const handleSelectCorrect = useCallback(
+        (qIndex, optIndex) => {
+            hapticSelection();
+            updateQuestion(qIndex, (curr) => ({ ...curr, correctIndex: optIndex }));
+        },
+        [updateQuestion]
+    );
+
+    const handleOptionChange = useCallback(
+        (qIndex, optIndex, text) => {
+            updateQuestion(qIndex, (curr) => {
+                const nextOpts = [...curr.options];
+                nextOpts[optIndex] = text;
+                return { ...curr, options: nextOpts };
             });
-        }
-    }
+        },
+        [updateQuestion]
+    );
+
+    const handleAddOption = useCallback(
+        (qIndex) => {
+            updateQuestion(qIndex, (q) => {
+                if (q.options.length >= 4) return q;
+                return { ...q, options: [...q.options, ''] };
+            });
+        },
+        [updateQuestion]
+    );
+
+    const handleRemoveOption = useCallback(
+        (qIndex, optIndex) => {
+            updateQuestion(qIndex, (q) => {
+                if (q.options.length <= 2) return q;
+                const nextOptions = q.options.filter((_, idx) => idx !== optIndex);
+                let nextCorrect = q.correctIndex;
+                if (optIndex === q.correctIndex) {
+                    nextCorrect = 0;
+                } else if (optIndex < q.correctIndex) {
+                    nextCorrect = q.correctIndex - 1;
+                }
+                return { ...q, options: nextOptions, correctIndex: nextCorrect };
+            });
+        },
+        [updateQuestion]
+    );
+
+    const handleRemoveQuestion = useCallback(
+        (qIndex) => {
+            setQuestions((prev) => {
+                if (prev.length <= 1) {
+                    showToast('A quiz must have at least 1 question', 'info');
+                    return prev;
+                }
+                return prev.filter((_, idx) => idx !== qIndex);
+            });
+        },
+        [showToast]
+    );
+
+    const handleRegenerateQuestion = useCallback(
+        async (qIndex) => {
+            const snap = formRef.current;
+            if (snap.regeneratingIndex !== null || snap.saving) return;
+
+            const target = snap.questions[qIndex];
+            if (!snap.title.trim() && !target?.prompt?.trim()) {
+                showToast('Enter a quiz title or question first', 'info');
+                return;
+            }
+
+            setRegeneratingIndex(qIndex);
+            try {
+                const replacement = await regenerateSingleQuestion({
+                    quizTitle: snap.title,
+                    major: snap.major,
+                    courseCode: snap.courseCode,
+                    currentQuestion: target,
+                    existingPrompts: snap.questions.map((q) => q.prompt),
+                });
+
+                updateQuestion(qIndex, () => replacement);
+                setIsAiAssisted(true);
+                showToast(`Question ${qIndex + 1} regenerated`, 'success');
+            } catch (error) {
+                showToast(
+                    error.message || 'Could not regenerate this question.',
+                    'error'
+                );
+            } finally {
+                setRegeneratingIndex(null);
+            }
+        },
+        [showToast, updateQuestion]
+    );
 
     function handleAddQuestion() {
         if (questions.length >= 50) {
@@ -126,67 +389,6 @@ export default function QuizEditorScreen({ navigation, route }) {
             return;
         }
         setQuestions((prev) => [...prev, makeEmptyQuestion()]);
-    }
-
-    function handleRemoveQuestion(qIndex) {
-        if (questions.length <= 1) {
-            showToast('A quiz must have at least 1 question', 'info');
-            return;
-        }
-        setQuestions((prev) => prev.filter((_, idx) => idx !== qIndex));
-    }
-
-    async function handleRegenerateQuestion(qIndex) {
-        if (regeneratingIndex !== null || saving) return;
-
-        const target = questions[qIndex];
-        if (!title.trim() && !target?.prompt?.trim()) {
-            showToast('Enter a quiz title or question first', 'info');
-            return;
-        }
-
-        setRegeneratingIndex(qIndex);
-        try {
-            const replacement = await regenerateSingleQuestion({
-                quizTitle: title,
-                major,
-                courseCode,
-                currentQuestion: target,
-                existingPrompts: questions.map((q) => q.prompt),
-            });
-
-            updateQuestion(qIndex, () => replacement);
-            setIsAiAssisted(true);
-            showToast(`Question ${qIndex + 1} regenerated`, 'success');
-        } catch (error) {
-            showToast(
-                error.message || 'Could not regenerate this question.',
-                'error'
-            );
-        } finally {
-            setRegeneratingIndex(null);
-        }
-    }
-
-    function handleAddOption(qIndex) {
-        updateQuestion(qIndex, (q) => {
-            if (q.options.length >= 4) return q;
-            return { ...q, options: [...q.options, ''] };
-        });
-    }
-
-    function handleRemoveOption(qIndex, optIndex) {
-        updateQuestion(qIndex, (q) => {
-            if (q.options.length <= 2) return q;
-            const nextOptions = q.options.filter((_, idx) => idx !== optIndex);
-            let nextCorrect = q.correctIndex;
-            if (optIndex === q.correctIndex) {
-                nextCorrect = 0;
-            } else if (optIndex < q.correctIndex) {
-                nextCorrect = q.correctIndex - 1;
-            }
-            return { ...q, options: nextOptions, correctIndex: nextCorrect };
-        });
     }
 
     async function handleSaveQuiz() {
@@ -394,158 +596,25 @@ export default function QuizEditorScreen({ navigation, route }) {
                     ) : null}
                 </View>
 
-                {questions.map((q, qIndex) => {
-                    const isRegenerating = regeneratingIndex === qIndex;
-                    return (
-                        <Card key={q.id} style={styles.questionCard}>
-                            <View style={styles.questionTopRow}>
-                                <Text style={[styles.questionTitle, { color: theme.text }]}>
-                                    Question {qIndex + 1}
-                                </Text>
-
-                                <View style={styles.questionHeaderActions}>
-                                    <TouchableOpacity
-                                        disabled={busy}
-                                        onPress={() => handleRegenerateQuestion(qIndex)}
-                                        style={styles.iconActionBtn}
-                                        accessibilityLabel={`Regenerate Question ${qIndex + 1} with AI`}
-                                    >
-                                        {isRegenerating ? (
-                                            <ActivityIndicator size="small" color={theme.accent} />
-                                        ) : (
-                                            <Ionicons
-                                                name="sparkles-outline"
-                                                size={20}
-                                                color={theme.accent}
-                                            />
-                                        )}
-                                    </TouchableOpacity>
-
-                                    {questions.length > 1 ? (
-                                        <TouchableOpacity
-                                            disabled={busy}
-                                            onPress={() => handleRemoveQuestion(qIndex)}
-                                            style={styles.iconActionBtn}
-                                            accessibilityLabel={`Remove Question ${qIndex + 1}`}
-                                        >
-                                            <Ionicons
-                                                name="trash-outline"
-                                                size={20}
-                                                color={theme.danger}
-                                            />
-                                        </TouchableOpacity>
-                                    ) : null}
-                                </View>
-                            </View>
-
-                            <Input
-                                value={q.prompt}
-                                onChangeText={(text) =>
-                                    updateQuestion(qIndex, (curr) => ({ ...curr, prompt: text }))
-                                }
-                                placeholder="Write your question here..."
-                                multiline
-                                editable={!busy}
-                            />
-
-                            <Text style={[styles.hint, { color: theme.textMuted }]}>
-                                Tap a letter circle to mark the 1 correct answer:
-                            </Text>
-
-                            {q.options.map((optText, optIndex) => {
-                                const isCorrect = q.correctIndex === optIndex;
-                                return (
-                                    <View key={`${q.id}_opt_${optIndex}`} style={styles.optionRow}>
-                                        <TouchableOpacity
-                                            disabled={busy}
-                                            onPress={() => {
-                                                hapticSelection();
-                                                updateQuestion(qIndex, (curr) => ({
-                                                    ...curr,
-                                                    correctIndex: optIndex,
-                                                }));
-                                            }}
-                                            style={[
-                                                styles.correctToggle,
-                                                {
-                                                    backgroundColor: isCorrect
-                                                        ? theme.success
-                                                        : theme.background,
-                                                    borderColor: isCorrect ? theme.success : theme.border,
-                                                },
-                                            ]}
-                                            accessibilityLabel={`Mark option ${OPTION_LETTERS[optIndex]} as correct`}
-                                        >
-                                            <Text
-                                                style={[
-                                                    styles.letterLabel,
-                                                    {
-                                                        color: isCorrect
-                                                            ? theme.isDark
-                                                                ? theme.background
-                                                                : '#FFFFFF'
-                                                            : theme.text,
-                                                    },
-                                                ]}
-                                            >
-                                                {OPTION_LETTERS[optIndex]}
-                                            </Text>
-                                        </TouchableOpacity>
-
-                                        <View style={styles.optionInputWrap}>
-                                            <Input
-                                                value={optText}
-                                                onChangeText={(text) =>
-                                                    updateQuestion(qIndex, (curr) => {
-                                                        const nextOpts = [...curr.options];
-                                                        nextOpts[optIndex] = text;
-                                                        return { ...curr, options: nextOpts };
-                                                    })
-                                                }
-                                                placeholder={`Option ${OPTION_LETTERS[optIndex]}`}
-                                                editable={!busy}
-                                            />
-                                        </View>
-
-                                        {q.options.length > 2 ? (
-                                            <TouchableOpacity
-                                                disabled={busy}
-                                                onPress={() => handleRemoveOption(qIndex, optIndex)}
-                                                style={styles.removeOptBtn}
-                                            >
-                                                <Ionicons
-                                                    name="close-circle-outline"
-                                                    size={20}
-                                                    color={theme.textMuted}
-                                                />
-                                            </TouchableOpacity>
-                                        ) : null}
-                                    </View>
-                                );
-                            })}
-
-                            {q.options.length < 4 ? (
-                                <TouchableOpacity
-                                    disabled={busy}
-                                    onPress={() => handleAddOption(qIndex)}
-                                    style={styles.addOptBtn}
-                                >
-                                    <Text
-                                        style={[styles.addOptText, { color: theme.accent }]}
-                                    >
-                                        + Add Option
-                                    </Text>
-                                </TouchableOpacity>
-                            ) : null}
-
-                            {questionErrors[qIndex] ? (
-                                <Text style={[styles.errorNote, { color: theme.danger }]}>
-                                    {questionErrors[qIndex]}
-                                </Text>
-                            ) : null}
-                        </Card>
-                    );
-                })}
+                {questions.map((q, qIndex) => (
+                    <QuestionCard
+                        key={q.id}
+                        question={q}
+                        qIndex={qIndex}
+                        canRemoveQuestion={questions.length > 1}
+                        error={questionErrors[qIndex]}
+                        isRegenerating={regeneratingIndex === qIndex}
+                        busy={busy}
+                        theme={theme}
+                        onPromptChange={handlePromptChange}
+                        onSelectCorrect={handleSelectCorrect}
+                        onOptionChange={handleOptionChange}
+                        onAddOption={handleAddOption}
+                        onRemoveOption={handleRemoveOption}
+                        onRemoveQuestion={handleRemoveQuestion}
+                        onRegenerateQuestion={handleRegenerateQuestion}
+                    />
+                ))}
 
                 <Button
                     title="+ Add Question"
@@ -610,6 +679,15 @@ const styles = StyleSheet.create({
     multilineInput: {
         minHeight: 56,
         textAlignVertical: 'top',
+    },
+    promptMultiline: {
+        minHeight: 48,
+        textAlignVertical: 'top',
+    },
+    optionMultiline: {
+        minHeight: 40,
+        paddingVertical: 8,
+        textAlignVertical: 'center',
     },
     questionsHeader: {
         marginTop: 4,

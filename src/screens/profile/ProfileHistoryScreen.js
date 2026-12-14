@@ -6,8 +6,8 @@ import React, {
     useState,
 } from 'react';
 import {
-    Alert,
     Animated,
+    Easing,
     FlatList,
     Pressable,
     RefreshControl,
@@ -25,6 +25,7 @@ import Card from '../../components/Card';
 import Button from '../../components/Button';
 import TagChip from '../../components/TagChip';
 import EmptyState from '../../components/EmptyState';
+import ConfirmModal from '../../components/ConfirmModal';
 import { SkeletonList } from '../../components/SkeletonLoader';
 import {
     deleteQuiz,
@@ -62,10 +63,12 @@ export default function ProfileHistoryScreen({ navigation }) {
     const [attempts, setAttempts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [deletingId, setDeletingId] = useState(null);
+    const [quizToDelete, setQuizToDelete] = useState(null);
+    const [deleting, setDeleting] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
 
     const tabAnim = useRef(new Animated.Value(0)).current;
+    const hasLoadedRef = useRef(false);
 
     useLayoutEffect(() => {
         navigation.setOptions({
@@ -88,11 +91,11 @@ export default function ProfileHistoryScreen({ navigation }) {
     }, [navigation, theme.accent, theme.accentSoft]);
 
     useEffect(() => {
-        Animated.spring(tabAnim, {
+        Animated.timing(tabAnim, {
             toValue: activeTab === 'quizzes' ? 0 : 1,
+            duration: 150,
+            easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
-            speed: 24,
-            bounciness: 4,
         }).start();
     }, [activeTab, tabAnim]);
 
@@ -102,7 +105,7 @@ export default function ProfileHistoryScreen({ navigation }) {
 
             if (isRefresh) {
                 setRefreshing(true);
-            } else {
+            } else if (!hasLoadedRef.current) {
                 setLoading(true);
             }
             setErrorMessage('');
@@ -114,6 +117,7 @@ export default function ProfileHistoryScreen({ navigation }) {
                 ]);
                 setMyQuizzes(quizzesData);
                 setAttempts(attemptsData);
+                hasLoadedRef.current = true;
             } catch (error) {
                 setErrorMessage(getFirebaseErrorMessage(error));
             } finally {
@@ -136,32 +140,22 @@ export default function ProfileHistoryScreen({ navigation }) {
         setActiveTab(nextTab);
     }
 
-    function confirmDeleteQuiz(quiz) {
-        Alert.alert(
-            'Delete Quiz?',
-            `Permanently delete "${quiz.title}"? Past attempt logs will stay in history, but this quiz will be removed from Explore.`,
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: () => handleDeleteQuiz(quiz.id),
-                },
-            ]
-        );
-    }
+    async function handleConfirmDelete() {
+        if (!quizToDelete || deleting) return;
 
-    async function handleDeleteQuiz(quizId) {
-        setDeletingId(quizId);
+        const targetId = quizToDelete.id;
+        setDeleting(true);
         try {
-            await deleteQuiz(quizId, user.uid);
-            setMyQuizzes((prev) => prev.filter((item) => item.id !== quizId));
+            await deleteQuiz(targetId, user.uid);
+            setMyQuizzes((prev) => prev.filter((item) => item.id !== targetId));
             await refreshUserProfile();
+            setQuizToDelete(null);
             showToast('Quiz deleted', 'success');
         } catch (error) {
+            setQuizToDelete(null);
             showToast(getFirebaseErrorMessage(error), 'error');
         } finally {
-            setDeletingId(null);
+            setDeleting(false);
         }
     }
 
@@ -246,7 +240,12 @@ export default function ProfileHistoryScreen({ navigation }) {
                 >
                     <View
                         style={styles.segmentInner}
-                        onLayout={(e) => setSegmentInnerWidth(e.nativeEvent.layout.width)}
+                        onLayout={(e) => {
+                            const nextWidth = Math.round(e.nativeEvent.layout.width);
+                            if (nextWidth > 0 && nextWidth !== segmentInnerWidth) {
+                                setSegmentInnerWidth(nextWidth);
+                            }
+                        }}
                     >
                         {pillWidth > 0 ? (
                             <Animated.View
@@ -318,7 +317,6 @@ export default function ProfileHistoryScreen({ navigation }) {
     }
 
     function renderMyQuizItem({ item }) {
-        const isDeleting = deletingId === item.id;
         const avg = Number(item.averageRating || 0);
 
         return (
@@ -353,7 +351,7 @@ export default function ProfileHistoryScreen({ navigation }) {
                     <Button
                         title="Edit"
                         variant="outline"
-                        disabled={isDeleting}
+                        disabled={deleting}
                         onPress={() =>
                             navigation.navigate('QuizEditor', {
                                 mode: 'edit',
@@ -366,8 +364,8 @@ export default function ProfileHistoryScreen({ navigation }) {
                     <Button
                         title="Delete"
                         variant="danger"
-                        loading={isDeleting}
-                        onPress={() => confirmDeleteQuiz(item)}
+                        disabled={deleting}
+                        onPress={() => setQuizToDelete(item)}
                         style={styles.actionBtn}
                     />
                 </View>
@@ -419,8 +417,10 @@ export default function ProfileHistoryScreen({ navigation }) {
                 <FlatList
                     data={activeData}
                     keyExtractor={(item) => item.id}
-                    ListHeaderComponent={renderHeader}
+                    ListHeaderComponent={renderHeader()}
                     contentContainerStyle={styles.listContent}
+                    initialNumToRender={6}
+                    windowSize={7}
                     refreshControl={
                         <RefreshControl
                             refreshing={refreshing}
@@ -460,6 +460,25 @@ export default function ProfileHistoryScreen({ navigation }) {
                     }
                 />
             )}
+
+            <ConfirmModal
+                visible={Boolean(quizToDelete)}
+                title="Delete Quiz?"
+                message={
+                    quizToDelete
+                        ? `Permanently delete "${quizToDelete.title}"? Past attempt logs stay in history, but this quiz will be removed from Explore.`
+                        : ''
+                }
+                confirmLabel="Delete"
+                cancelLabel="Cancel"
+                variant="danger"
+                icon="trash-outline"
+                loading={deleting}
+                onCancel={() => {
+                    if (!deleting) setQuizToDelete(null);
+                }}
+                onConfirm={handleConfirmDelete}
+            />
         </View>
     );
 }

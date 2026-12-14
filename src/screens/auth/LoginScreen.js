@@ -8,18 +8,20 @@ import {
     TouchableOpacity,
     View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import Button from '../../components/Button';
-import Card from '../../components/Card';
 import Input from '../../components/Input';
-import StatusBanner from '../../components/StatusBanner';
 import { validateLoginForm } from '../../utils/validators';
 import { getFirebaseErrorMessage } from '../../utils/firebaseErrors';
+import { FONTS } from '../../utils/typography';
 
 export default function LoginScreen({ navigation }) {
     const { signIn } = useAuth();
     const { theme } = useTheme();
+    const insets = useSafeAreaInsets();
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -49,18 +51,53 @@ export default function LoginScreen({ navigation }) {
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
             <ScrollView
-                contentContainerStyle={styles.container}
+                contentContainerStyle={[
+                    styles.container,
+                    {
+                        paddingTop: Math.max(insets.top + 32, 48),
+                        paddingBottom: Math.max(insets.bottom + 24, 32),
+                    },
+                ]}
                 keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
             >
-                <View style={styles.header}>
-                    <Text style={[styles.title, { color: theme.text }]}>Welcome back</Text>
+                <View style={styles.brandHeader}>
+                    <View
+                        style={[
+                            styles.brandBadge,
+                            { backgroundColor: theme.accentSoft, borderColor: theme.border },
+                        ]}
+                    >
+                        <Ionicons name="school" size={26} color={theme.accent} />
+                    </View>
+                    <Text style={[styles.brandName, { color: theme.accent }]}>
+                        QUIZ MAKER
+                    </Text>
+                    <Text style={[styles.title, { color: theme.text }]}>
+                        Welcome back
+                    </Text>
                     <Text style={[styles.subtitle, { color: theme.textMuted }]}>
-                        Sign in to take and create community quizzes.
+                        Sign in to take, build, and share course quizzes.
                     </Text>
                 </View>
 
-                <Card style={styles.card}>
-                    <StatusBanner type="danger" message={formError} />
+                <View style={styles.form}>
+                    {formError ? (
+                        <View
+                            style={[
+                                styles.banner,
+                                {
+                                    borderColor: theme.danger,
+                                    backgroundColor: theme.dangerSoft,
+                                },
+                            ]}
+                        >
+                            <Ionicons name="alert-circle" size={18} color={theme.danger} />
+                            <Text style={[styles.bannerText, { color: theme.danger }]}>
+                                {formError}
+                            </Text>
+                        </View>
+                    ) : null}
 
                     <Input
                         label="Email"
@@ -105,11 +142,18 @@ export default function LoginScreen({ navigation }) {
                         </Text>
                     </TouchableOpacity>
 
-                    <Button title="Sign In" onPress={handleLogin} loading={submitting} />
-                </Card>
+                    <Button
+                        title="Sign In"
+                        onPress={handleLogin}
+                        loading={submitting}
+                        style={styles.submitBtn}
+                    />
+                </View>
 
                 <View style={styles.footer}>
-                    <Text style={{ color: theme.textMuted }}>Don't have an account? </Text>
+                    <Text style={[styles.footerText, { color: theme.textMuted }]}>
+                        Don't have an account?{' '}
+                    </Text>
                     <TouchableOpacity
                         onPress={() => navigation.navigate('SignUp')}
                         disabled={submitting}
@@ -129,33 +173,70 @@ const styles = StyleSheet.create({
     container: {
         flexGrow: 1,
         justifyContent: 'center',
-        padding: 20,
-        gap: 20,
+        paddingHorizontal: 24,
+        gap: 28,
     },
-    header: {
-        gap: 6,
+    brandHeader: {
+        gap: 8,
+    },
+    brandBadge: {
+        width: 54,
+        height: 54,
+        borderRadius: 16,
+        borderWidth: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 4,
+    },
+    brandName: {
+        fontSize: 12,
+        fontFamily: FONTS.extrabold,
+        letterSpacing: 1.4,
     },
     title: {
-        fontSize: 28,
-        fontWeight: '700',
+        fontSize: 30,
+        fontFamily: FONTS.extrabold,
     },
     subtitle: {
         fontSize: 15,
+        fontFamily: FONTS.regular,
+        lineHeight: 22,
     },
-    card: {
-        gap: 14,
+    form: {
+        gap: 16,
+    },
+    banner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        borderWidth: 1,
+        borderRadius: 12,
+        padding: 12,
+    },
+    bannerText: {
+        flex: 1,
+        fontSize: 13,
+        fontFamily: FONTS.medium,
+        lineHeight: 18,
     },
     forgotLink: {
         alignSelf: 'flex-end',
+        marginTop: -4,
+    },
+    submitBtn: {
+        marginTop: 4,
     },
     footer: {
         flexDirection: 'row',
         justifyContent: 'center',
         alignItems: 'center',
     },
+    footerText: {
+        fontSize: 14,
+        fontFamily: FONTS.regular,
+    },
     linkText: {
         fontSize: 14,
-        fontWeight: '600',
-        textDecorationLine: 'underline',
+        fontFamily: FONTS.bold,
     },
 });

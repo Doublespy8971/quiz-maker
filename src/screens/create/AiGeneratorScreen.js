@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import {
-    Alert,
     Image,
     KeyboardAvoidingView,
     Platform,
@@ -15,10 +14,13 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import { useTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
 import Card from '../../components/Card';
 import Input from '../../components/Input';
 import Button from '../../components/Button';
 import TagChip from '../../components/TagChip';
+import PressableScale from '../../components/PressableScale';
+import AiLoadingModal from '../../components/AiLoadingModal';
 import {
     AI_PROVIDERS,
     MAX_ATTACHMENT_BYTES,
@@ -29,6 +31,8 @@ import {
 } from '../../services/aiService';
 import { PRESET_MAJORS } from '../../utils/constants';
 import { validateAiPromptForm } from '../../utils/validators';
+import { hapticLight, hapticSelection } from '../../utils/haptics';
+import { FONTS } from '../../utils/typography';
 
 const DIFFICULTIES = ['Easy', 'Medium', 'Hard'];
 const QUESTION_COUNTS = [5, 10, 12, 15];
@@ -43,6 +47,7 @@ function formatFileSize(bytes) {
 
 export default function AiGeneratorScreen({ navigation }) {
     const { theme } = useTheme();
+    const { showToast } = useToast();
 
     const [hasKey, setHasKey] = useState(false);
     const [provider, setProvider] = useState('gemini');
@@ -85,8 +90,9 @@ export default function AiGeneratorScreen({ navigation }) {
             await saveAiConfig({ apiKey: quickKeyInput.trim(), provider });
             setHasKey(true);
             setQuickKeyInput('');
+            showToast('API key saved securely on this device', 'success');
         } catch (error) {
-            setErrorMessage(error.message || 'Could not save API key.');
+            showToast(error.message || 'Could not save API key.', 'error');
         } finally {
             setSavingKey(false);
         }
@@ -97,23 +103,23 @@ export default function AiGeneratorScreen({ navigation }) {
         const currentImages = attachments.filter((item) => item.type === 'image');
 
         if (hasDoc) {
-            Alert.alert(
-                'Remove Document First',
-                'Attach either 1 PDF/text file or up to 3 images per request.'
+            showToast(
+                'Remove the attached document first to add photos (1 file or up to 3 images)',
+                'info'
             );
             return;
         }
 
         if (currentImages.length >= MAX_IMAGE_ATTACHMENTS) {
-            Alert.alert(
-                'Limit Reached',
-                `You can attach at most ${MAX_IMAGE_ATTACHMENTS} images per generation.`
+            showToast(
+                `You can attach at most ${MAX_IMAGE_ATTACHMENTS} images per quiz`,
+                'info'
             );
             return;
         }
 
         if (asset.fileSize && asset.fileSize > MAX_ATTACHMENT_BYTES) {
-            Alert.alert('File Too Large', 'Each image must be under 5 MB.');
+            showToast('Each image must be under 5 MB', 'error');
             return;
         }
 
@@ -131,14 +137,16 @@ export default function AiGeneratorScreen({ navigation }) {
         if (fieldErrors.topic) {
             setFieldErrors((prev) => ({ ...prev, topic: null }));
         }
+        showToast('Photo attached', 'success');
     }
 
     async function handleTakePhoto() {
+        hapticLight();
         const permission = await ImagePicker.requestCameraPermissionsAsync();
         if (!permission.granted) {
-            Alert.alert(
-                'Camera Permission Needed',
-                'Allow camera access in your phone settings to photograph study notes.'
+            showToast(
+                'Allow camera access in phone settings to photograph notes',
+                'error'
             );
             return;
         }
@@ -155,12 +163,10 @@ export default function AiGeneratorScreen({ navigation }) {
     }
 
     async function handlePickImage() {
+        hapticLight();
         const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!permission.granted) {
-            Alert.alert(
-                'Photo Library Permission Needed',
-                'Allow photo access to select screenshots or notes.'
-            );
+            showToast('Allow photo access to select screenshots or notes', 'error');
             return;
         }
 
@@ -176,6 +182,7 @@ export default function AiGeneratorScreen({ navigation }) {
     }
 
     async function handlePickDocument() {
+        hapticLight();
         const result = await DocumentPicker.getDocumentAsync({
             type: ['application/pdf', 'text/plain', 'text/markdown'],
             copyToCacheDirectory: true,
@@ -186,10 +193,7 @@ export default function AiGeneratorScreen({ navigation }) {
 
         const file = result.assets[0];
         if (file.size && file.size > MAX_ATTACHMENT_BYTES) {
-            Alert.alert(
-                'File Too Large',
-                'Keep PDF and text uploads under 5 MB so Expo Go stays fast.'
-            );
+            showToast('Keep PDF and text files under 5 MB', 'error');
             return;
         }
 
@@ -202,13 +206,22 @@ export default function AiGeneratorScreen({ navigation }) {
             size: file.size || 0,
         };
 
+        const hadImages = attachments.some((item) => item.type === 'image');
         setAttachments([nextDoc]);
         if (fieldErrors.topic) {
             setFieldErrors((prev) => ({ ...prev, topic: null }));
         }
+
+        showToast(
+            hadImages
+                ? `Switched attachment to ${nextDoc.name}`
+                : `Attached ${nextDoc.name}`,
+            'success'
+        );
     }
 
     function handleRemoveAttachment(id) {
+        hapticSelection();
         setAttachments((prev) => prev.filter((item) => item.id !== id));
     }
 
@@ -220,7 +233,10 @@ export default function AiGeneratorScreen({ navigation }) {
             hasAttachments: attachments.length > 0,
         });
         setFieldErrors(errors);
-        if (!isValid) return;
+        if (!isValid) {
+            showToast('Enter a topic or attach study material first', 'error');
+            return;
+        }
 
         setGenerating(true);
         try {
@@ -233,13 +249,20 @@ export default function AiGeneratorScreen({ navigation }) {
                 attachments,
             });
 
+            showToast(
+                `Draft ready (${draft.questions.length} questions)`,
+                'success'
+            );
+
             navigation.navigate('QuizEditor', {
                 mode: 'aiDraft',
                 draft,
                 sessionKey: String(Date.now()),
             });
         } catch (error) {
-            setErrorMessage(error.message || 'Failed to generate quiz draft.');
+            const msg = error.message || 'Failed to generate quiz draft.';
+            setErrorMessage(msg);
+            showToast('Could not generate draft', 'error');
         } finally {
             setGenerating(false);
         }
@@ -255,6 +278,7 @@ export default function AiGeneratorScreen({ navigation }) {
             <ScrollView
                 contentContainerStyle={styles.container}
                 keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
             >
                 {!hasKey ? (
                     <Card style={styles.card}>
@@ -262,7 +286,7 @@ export default function AiGeneratorScreen({ navigation }) {
                             Bring Your Own AI Key (BYOK)
                         </Text>
                         <Text style={[styles.hint, { color: theme.textMuted }]}>
-                            Your key is stored securely on this device with Expo SecureStore
+                            Your key is stored encrypted on this device with Expo SecureStore
                             and never uploaded to Firebase.
                         </Text>
 
@@ -296,10 +320,17 @@ export default function AiGeneratorScreen({ navigation }) {
                     </Card>
                 ) : (
                     <Card style={styles.keyStatusCard}>
-                        <Text style={[styles.keyStatusText, { color: theme.success }]}>
-                            ✓ {provider === 'openai' ? 'OpenAI' : 'Google Gemini'} key ready
-                            on device
-                        </Text>
+                        <View style={styles.keyStatusRow}>
+                            <Ionicons
+                                name="checkmark-circle"
+                                size={18}
+                                color={theme.success}
+                            />
+                            <Text style={[styles.keyStatusText, { color: theme.text }]}>
+                                {provider === 'openai' ? 'OpenAI' : 'Google Gemini'} key ready
+                                on device
+                            </Text>
+                        </View>
                         <Text style={[styles.hint, { color: theme.textMuted }]}>
                             Manage or remove your key anytime in Profile → Settings.
                         </Text>
@@ -312,14 +343,16 @@ export default function AiGeneratorScreen({ navigation }) {
                     </Text>
                     <Text style={[styles.hint, { color: theme.textMuted }]}>
                         Attach up to 3 photos of notes/slides, or 1 PDF / TXT / MD file (max
-                        5 MB). Files stay temporary and are never stored in Firebase.
+                        5 MB). Files stay temporary and never upload to Firebase.
                     </Text>
 
                     <View style={styles.pickerRow}>
-                        <TouchableOpacity
+                        <PressableScale
+                            activeScale={0.95}
                             disabled={generating}
                             onPress={handleTakePhoto}
-                            style={[
+                            style={styles.pickerFlex}
+                            contentStyle={[
                                 styles.pickerBtn,
                                 {
                                     backgroundColor: theme.background,
@@ -327,16 +360,29 @@ export default function AiGeneratorScreen({ navigation }) {
                                 },
                             ]}
                         >
-                            <Ionicons name="camera-outline" size={20} color={theme.accent} />
+                            <View
+                                style={[
+                                    styles.pickerIconWrap,
+                                    { backgroundColor: theme.accentSoft },
+                                ]}
+                            >
+                                <Ionicons
+                                    name="camera-outline"
+                                    size={20}
+                                    color={theme.accent}
+                                />
+                            </View>
                             <Text style={[styles.pickerText, { color: theme.text }]}>
                                 Camera
                             </Text>
-                        </TouchableOpacity>
+                        </PressableScale>
 
-                        <TouchableOpacity
+                        <PressableScale
+                            activeScale={0.95}
                             disabled={generating}
                             onPress={handlePickImage}
-                            style={[
+                            style={styles.pickerFlex}
+                            contentStyle={[
                                 styles.pickerBtn,
                                 {
                                     backgroundColor: theme.background,
@@ -344,16 +390,29 @@ export default function AiGeneratorScreen({ navigation }) {
                                 },
                             ]}
                         >
-                            <Ionicons name="images-outline" size={20} color={theme.accent} />
+                            <View
+                                style={[
+                                    styles.pickerIconWrap,
+                                    { backgroundColor: theme.accentSoft },
+                                ]}
+                            >
+                                <Ionicons
+                                    name="images-outline"
+                                    size={20}
+                                    color={theme.accent}
+                                />
+                            </View>
                             <Text style={[styles.pickerText, { color: theme.text }]}>
                                 Gallery
                             </Text>
-                        </TouchableOpacity>
+                        </PressableScale>
 
-                        <TouchableOpacity
+                        <PressableScale
+                            activeScale={0.95}
                             disabled={generating}
                             onPress={handlePickDocument}
-                            style={[
+                            style={styles.pickerFlex}
+                            contentStyle={[
                                 styles.pickerBtn,
                                 {
                                     backgroundColor: theme.background,
@@ -361,15 +420,22 @@ export default function AiGeneratorScreen({ navigation }) {
                                 },
                             ]}
                         >
-                            <Ionicons
-                                name="document-text-outline"
-                                size={20}
-                                color={theme.accent}
-                            />
+                            <View
+                                style={[
+                                    styles.pickerIconWrap,
+                                    { backgroundColor: theme.accentSoft },
+                                ]}
+                            >
+                                <Ionicons
+                                    name="document-text-outline"
+                                    size={20}
+                                    color={theme.accent}
+                                />
+                            </View>
                             <Text style={[styles.pickerText, { color: theme.text }]}>
                                 PDF / TXT
                             </Text>
-                        </TouchableOpacity>
+                        </PressableScale>
                     </View>
 
                     {hasAttachments ? (
@@ -386,15 +452,12 @@ export default function AiGeneratorScreen({ navigation }) {
                                     ]}
                                 >
                                     {item.type === 'image' ? (
-                                        <Image
-                                            source={{ uri: item.uri }}
-                                            style={styles.thumb}
-                                        />
+                                        <Image source={{ uri: item.uri }} style={styles.thumb} />
                                     ) : (
                                         <View
                                             style={[
                                                 styles.docIcon,
-                                                { backgroundColor: theme.surface },
+                                                { backgroundColor: theme.accentSoft },
                                             ]}
                                         >
                                             <Ionicons
@@ -413,7 +476,12 @@ export default function AiGeneratorScreen({ navigation }) {
                                             {item.name}
                                         </Text>
                                         {item.size ? (
-                                            <Text style={{ color: theme.textMuted, fontSize: 11 }}>
+                                            <Text
+                                                style={[
+                                                    styles.attachmentSize,
+                                                    { color: theme.textMuted },
+                                                ]}
+                                            >
                                                 {formatFileSize(item.size)}
                                             </Text>
                                         ) : null}
@@ -446,9 +514,13 @@ export default function AiGeneratorScreen({ navigation }) {
                         <View
                             style={[
                                 styles.banner,
-                                { borderColor: theme.danger, backgroundColor: theme.background },
+                                {
+                                    borderColor: theme.danger,
+                                    backgroundColor: theme.dangerSoft,
+                                },
                             ]}
                         >
+                            <Ionicons name="alert-circle" size={18} color={theme.danger} />
                             <Text style={[styles.bannerText, { color: theme.danger }]}>
                                 {errorMessage}
                             </Text>
@@ -512,7 +584,9 @@ export default function AiGeneratorScreen({ navigation }) {
                     />
 
                     <View style={styles.fieldGroup}>
-                        <Text style={[styles.label, { color: theme.text }]}>Difficulty</Text>
+                        <Text style={[styles.label, { color: theme.text }]}>
+                            Difficulty
+                        </Text>
                         <View style={styles.chipsRow}>
                             {DIFFICULTIES.map((level) => (
                                 <TagChip
@@ -556,8 +630,12 @@ export default function AiGeneratorScreen({ navigation }) {
                     />
                 </Card>
             </ScrollView>
-        </KeyboardAvoidingView>
-    );
+            <AiLoadingModal
+                visible={generating}
+                questionCount={questionCount}
+                hasAttachments={hasAttachments}
+            />
+        </KeyboardAvoidingView>);
 }
 
 const styles = StyleSheet.create({
@@ -571,40 +649,55 @@ const styles = StyleSheet.create({
         gap: 14,
     },
     keyStatusCard: {
-        gap: 4,
+        gap: 6,
+    },
+    keyStatusRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
     },
     keyStatusText: {
         fontSize: 14,
-        fontWeight: '700',
+        fontFamily: FONTS.bold,
     },
     sectionTitle: {
         fontSize: 17,
-        fontWeight: '700',
+        fontFamily: FONTS.bold,
     },
     label: {
-        fontSize: 14,
-        fontWeight: '600',
+        fontSize: 13.5,
+        fontFamily: FONTS.semibold,
     },
     hint: {
-        fontSize: 12,
+        fontSize: 12.5,
+        fontFamily: FONTS.regular,
         lineHeight: 18,
     },
     pickerRow: {
         flexDirection: 'row',
         gap: 8,
     },
-    pickerBtn: {
+    pickerFlex: {
         flex: 1,
+    },
+    pickerBtn: {
         borderWidth: 1,
-        borderRadius: 10,
+        borderRadius: 14,
         paddingVertical: 12,
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 4,
+        gap: 6,
+    },
+    pickerIconWrap: {
+        width: 36,
+        height: 36,
+        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     pickerText: {
         fontSize: 12,
-        fontWeight: '600',
+        fontFamily: FONTS.semibold,
     },
     attachmentsList: {
         gap: 8,
@@ -613,19 +706,19 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         borderWidth: 1,
-        borderRadius: 10,
+        borderRadius: 12,
         padding: 8,
         gap: 10,
     },
     thumb: {
-        width: 40,
-        height: 40,
-        borderRadius: 6,
+        width: 42,
+        height: 42,
+        borderRadius: 8,
     },
     docIcon: {
-        width: 40,
-        height: 40,
-        borderRadius: 6,
+        width: 42,
+        height: 42,
+        borderRadius: 8,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -635,7 +728,12 @@ const styles = StyleSheet.create({
     },
     attachmentName: {
         fontSize: 13,
-        fontWeight: '600',
+        fontFamily: FONTS.semibold,
+    },
+    attachmentSize: {
+        fontSize: 11,
+        fontFamily: FONTS.medium,
+        fontVariant: ['tabular-nums'],
     },
     removeAttachBtn: {
         padding: 2,
@@ -653,12 +751,17 @@ const styles = StyleSheet.create({
         textAlignVertical: 'top',
     },
     banner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
         borderWidth: 1,
-        borderRadius: 10,
+        borderRadius: 12,
         padding: 12,
     },
     bannerText: {
+        flex: 1,
         fontSize: 13,
+        fontFamily: FONTS.medium,
         lineHeight: 18,
     },
 });

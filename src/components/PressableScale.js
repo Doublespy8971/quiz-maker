@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Animated, Pressable } from 'react-native';
+import { Animated, Easing, Pressable } from 'react-native';
 
 export default function PressableScale({
     children,
@@ -12,12 +12,12 @@ export default function PressableScale({
 }) {
     const scale = useRef(new Animated.Value(1)).current;
 
-    function animateTo(toValue) {
-        Animated.spring(scale, {
+    function animateTo(toValue, duration) {
+        Animated.timing(scale, {
             toValue,
+            duration,
+            easing: Easing.out(Easing.quad),
             useNativeDriver: true,
-            speed: 45,
-            bounciness: 4,
         }).start();
     }
 
@@ -27,9 +27,9 @@ export default function PressableScale({
                 disabled={disabled}
                 onPress={onPress}
                 onPressIn={() => {
-                    if (!disabled) animateTo(activeScale);
+                    if (!disabled) animateTo(activeScale, 75);
                 }}
-                onPressOut={() => animateTo(1)}
+                onPressOut={() => animateTo(1, 110)}
                 accessibilityLabel={accessibilityLabel}
                 style={contentStyle}
             >

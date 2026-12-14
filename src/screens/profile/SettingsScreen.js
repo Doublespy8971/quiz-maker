@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-    Alert,
     KeyboardAvoidingView,
     Platform,
     ScrollView,
@@ -17,6 +16,7 @@ import Input from '../../components/Input';
 import Button from '../../components/Button';
 import TagChip from '../../components/TagChip';
 import PressableScale from '../../components/PressableScale';
+import ConfirmModal from '../../components/ConfirmModal';
 import {
     AI_PROVIDERS,
     clearAiKey,
@@ -37,7 +37,11 @@ export default function SettingsScreen() {
     const [keyEnding, setKeyEnding] = useState('');
     const [apiKeyInput, setApiKeyInput] = useState('');
     const [savingKey, setSavingKey] = useState(false);
+    const [removingKey, setRemovingKey] = useState(false);
     const [signingOut, setSigningOut] = useState(false);
+
+    const [showRemoveKeyModal, setShowRemoveKeyModal] = useState(false);
+    const [showSignOutModal, setShowSignOutModal] = useState(false);
 
     useEffect(() => {
         let active = true;
@@ -69,7 +73,8 @@ export default function SettingsScreen() {
             if (current.apiKey) {
                 await saveAiConfig({ apiKey: current.apiKey, provider: nextProvider });
                 showToast(
-                    `Switched provider to ${nextProvider === 'openai' ? 'OpenAI' : 'Google Gemini'}`,
+                    `Switched provider to ${nextProvider === 'openai' ? 'OpenAI' : 'Google Gemini'
+                    }`,
                     'info'
                 );
             }
@@ -94,47 +99,32 @@ export default function SettingsScreen() {
         }
     }
 
-    function confirmRemoveKey() {
-        Alert.alert(
-            'Remove AI API Key?',
-            'Your saved key will be deleted from this device.',
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Remove',
-                    style: 'destructive',
-                    onPress: async () => {
-                        await clearAiKey();
-                        setHasSavedKey(false);
-                        setKeyEnding('');
-                        showToast('API key removed from this device', 'info');
-                    },
-                },
-            ]
-        );
+    async function handleConfirmRemoveKey() {
+        setRemovingKey(true);
+        try {
+            await clearAiKey();
+            setHasSavedKey(false);
+            setKeyEnding('');
+            setShowRemoveKeyModal(false);
+            showToast('API key removed from this device', 'info');
+        } catch (error) {
+            setShowRemoveKeyModal(false);
+            showToast(error.message || 'Could not remove API key.', 'error');
+        } finally {
+            setRemovingKey(false);
+        }
     }
 
-    function confirmSignOut() {
-        Alert.alert(
-            'Sign Out?',
-            'You will need to sign in again to access quizzes.',
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Sign Out',
-                    style: 'destructive',
-                    onPress: async () => {
-                        setSigningOut(true);
-                        try {
-                            await logout();
-                        } catch (error) {
-                            showToast(getFirebaseErrorMessage(error), 'error');
-                            setSigningOut(false);
-                        }
-                    },
-                },
-            ]
-        );
+    async function handleConfirmSignOut() {
+        setSigningOut(true);
+        try {
+            await logout();
+            setShowSignOutModal(false);
+        } catch (error) {
+            setShowSignOutModal(false);
+            showToast(getFirebaseErrorMessage(error), 'error');
+            setSigningOut(false);
+        }
     }
 
     return (
@@ -279,7 +269,7 @@ export default function SettingsScreen() {
                             <Button
                                 title="Remove Key"
                                 variant="outline"
-                                onPress={confirmRemoveKey}
+                                onPress={() => setShowRemoveKeyModal(true)}
                                 style={styles.flexBtn}
                             />
                         ) : null}
@@ -296,11 +286,40 @@ export default function SettingsScreen() {
                     <Button
                         title="Sign Out"
                         variant="danger"
-                        loading={signingOut}
-                        onPress={confirmSignOut}
+                        onPress={() => setShowSignOutModal(true)}
                     />
                 </Card>
             </ScrollView>
+
+            <ConfirmModal
+                visible={showRemoveKeyModal}
+                title="Remove AI API Key?"
+                message="Your saved key will be deleted from this device. You can add it again anytime."
+                confirmLabel="Remove"
+                cancelLabel="Cancel"
+                variant="danger"
+                icon="key-outline"
+                loading={removingKey}
+                onCancel={() => {
+                    if (!removingKey) setShowRemoveKeyModal(false);
+                }}
+                onConfirm={handleConfirmRemoveKey}
+            />
+
+            <ConfirmModal
+                visible={showSignOutModal}
+                title="Sign Out?"
+                message="You will need to sign in again to take, create, or manage quizzes."
+                confirmLabel="Sign Out"
+                cancelLabel="Cancel"
+                variant="danger"
+                icon="log-out-outline"
+                loading={signingOut}
+                onCancel={() => {
+                    if (!signingOut) setShowSignOutModal(false);
+                }}
+                onConfirm={handleConfirmSignOut}
+            />
         </KeyboardAvoidingView>
     );
 }

@@ -7,18 +7,22 @@ import {
     Text,
     View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
 import Button from '../../components/Button';
-import Card from '../../components/Card';
 import Input from '../../components/Input';
-import StatusBanner from '../../components/StatusBanner';
 import { validateEmail } from '../../utils/validators';
 import { getFirebaseErrorMessage } from '../../utils/firebaseErrors';
+import { FONTS } from '../../utils/typography';
 
 export default function ForgotPasswordScreen({ navigation }) {
     const { sendPasswordReset } = useAuth();
     const { theme } = useTheme();
+    const { showToast } = useToast();
+    const insets = useSafeAreaInsets();
 
     const [email, setEmail] = useState('');
     const [emailError, setEmailError] = useState(null);
@@ -39,6 +43,7 @@ export default function ForgotPasswordScreen({ navigation }) {
             const cleanEmail = email.trim().toLowerCase();
             await sendPasswordReset(cleanEmail);
             setSentTo(cleanEmail);
+            showToast('Password reset link sent', 'success');
         } catch (err) {
             setFormError(getFirebaseErrorMessage(err));
         } finally {
@@ -52,10 +57,22 @@ export default function ForgotPasswordScreen({ navigation }) {
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
             <ScrollView
-                contentContainerStyle={styles.container}
+                contentContainerStyle={[
+                    styles.container,
+                    { paddingBottom: Math.max(insets.bottom + 24, 32) },
+                ]}
                 keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
             >
                 <View style={styles.header}>
+                    <View
+                        style={[
+                            styles.iconBadge,
+                            { backgroundColor: theme.accentSoft, borderColor: theme.border },
+                        ]}
+                    >
+                        <Ionicons name="key-outline" size={26} color={theme.accent} />
+                    </View>
                     <Text style={[styles.title, { color: theme.text }]}>
                         Reset your password
                     </Text>
@@ -64,16 +81,45 @@ export default function ForgotPasswordScreen({ navigation }) {
                     </Text>
                 </View>
 
-                <Card style={styles.card}>
-                    <StatusBanner type="danger" message={formError} />
-                    <StatusBanner
-                        type="success"
-                        message={
-                            sentTo
-                                ? `If an account exists for ${sentTo}, a password reset link has been sent. Check your inbox and spam folder.`
-                                : ''
-                        }
-                    />
+                <View style={styles.form}>
+                    {formError ? (
+                        <View
+                            style={[
+                                styles.banner,
+                                {
+                                    borderColor: theme.danger,
+                                    backgroundColor: theme.dangerSoft,
+                                },
+                            ]}
+                        >
+                            <Ionicons name="alert-circle" size={18} color={theme.danger} />
+                            <Text style={[styles.bannerText, { color: theme.danger }]}>
+                                {formError}
+                            </Text>
+                        </View>
+                    ) : null}
+
+                    {sentTo ? (
+                        <View
+                            style={[
+                                styles.banner,
+                                {
+                                    borderColor: theme.success,
+                                    backgroundColor: theme.surface,
+                                },
+                            ]}
+                        >
+                            <Ionicons
+                                name="checkmark-circle"
+                                size={18}
+                                color={theme.success}
+                            />
+                            <Text style={[styles.bannerText, { color: theme.success }]}>
+                                If an account exists for {sentTo}, a reset link has been sent.
+                                Check your inbox and spam folder.
+                            </Text>
+                        </View>
+                    ) : null}
 
                     <Input
                         label="Email"
@@ -94,6 +140,7 @@ export default function ForgotPasswordScreen({ navigation }) {
                         title="Send Reset Link"
                         onPress={handleReset}
                         loading={submitting}
+                        style={styles.submitBtn}
                     />
 
                     <Button
@@ -102,7 +149,7 @@ export default function ForgotPasswordScreen({ navigation }) {
                         onPress={() => navigation.goBack()}
                         disabled={submitting}
                     />
-                </Card>
+                </View>
             </ScrollView>
         </KeyboardAvoidingView>
     );
@@ -112,21 +159,49 @@ const styles = StyleSheet.create({
     flex: { flex: 1 },
     container: {
         flexGrow: 1,
-        justifyContent: 'center',
-        padding: 20,
-        gap: 20,
+        paddingHorizontal: 24,
+        paddingTop: 12,
+        gap: 24,
     },
     header: {
-        gap: 6,
+        gap: 8,
+    },
+    iconBadge: {
+        width: 54,
+        height: 54,
+        borderRadius: 16,
+        borderWidth: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 4,
     },
     title: {
-        fontSize: 26,
-        fontWeight: '700',
+        fontSize: 28,
+        fontFamily: FONTS.extrabold,
     },
     subtitle: {
-        fontSize: 15,
+        fontSize: 14.5,
+        fontFamily: FONTS.regular,
+        lineHeight: 21,
     },
-    card: {
-        gap: 14,
+    form: {
+        gap: 15,
+    },
+    banner: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        borderWidth: 1,
+        borderRadius: 12,
+        padding: 12,
+    },
+    bannerText: {
+        flex: 1,
+        fontSize: 13,
+        fontFamily: FONTS.medium,
+        lineHeight: 18,
+    },
+    submitBtn: {
+        marginTop: 4,
     },
 });

@@ -8,7 +8,7 @@ import PressableScale from './PressableScale';
 import { hapticLight } from '../utils/haptics';
 import { FONTS } from '../utils/typography';
 
-export default function QuizCard({ quiz, onPress }) {
+function QuizCard({ quiz, onPress }) {
     const { theme } = useTheme();
     const avg = Number(quiz.averageRating || 0);
     const ratingLabel =
@@ -19,16 +19,13 @@ export default function QuizCard({ quiz, onPress }) {
             activeScale={0.98}
             onPress={() => {
                 hapticLight();
-                if (onPress) onPress();
+                if (onPress) onPress(quiz);
             }}
         >
             <Card style={styles.card}>
                 <View style={styles.topRow}>
                     <View
-                        style={[
-                            styles.coursePill,
-                            { backgroundColor: theme.accentSoft },
-                        ]}
+                        style={[styles.coursePill, { backgroundColor: theme.accentSoft }]}
                     >
                         <Text
                             style={[styles.courseBadge, { color: theme.accent }]}
@@ -119,6 +116,8 @@ export default function QuizCard({ quiz, onPress }) {
         </PressableScale>
     );
 }
+
+export default React.memo(QuizCard);
 
 const styles = StyleSheet.create({
     card: {

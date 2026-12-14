@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-    Alert,
     Animated,
+    Pressable,
     ScrollView,
     StyleSheet,
     Text,
@@ -14,6 +14,7 @@ import { useToast } from '../../context/ToastContext';
 import Card from '../../components/Card';
 import Button from '../../components/Button';
 import PressableScale from '../../components/PressableScale';
+import ConfirmModal from '../../components/ConfirmModal';
 import { recordQuizAttempt } from '../../services/quizService';
 import { getFirebaseErrorMessage } from '../../utils/firebaseErrors';
 import { hapticSelection } from '../../utils/haptics';
@@ -31,13 +32,18 @@ export default function QuizRunnerScreen({ navigation, route }) {
     const totalQuestions = questions.length;
 
     const [currentIndex, setCurrentIndex] = useState(0);
+    const [maxReached, setMaxReached] = useState(0);
     const [selectedAnswers, setSelectedAnswers] = useState({});
     const [submitting, setSubmitting] = useState(false);
     const [trackWidth, setTrackWidth] = useState(0);
+    const [exitModalVisible, setExitModalVisible] = useState(false);
 
     const allowExitRef = useRef(false);
+    const submittingRef = useRef(false);
+    const pendingExitActionRef = useRef(null);
     const hasMountedRef = useRef(false);
     const slideDirRef = useRef(1);
+    const dotScrollRef = useRef(null);
 
     const progressAnim = useRef(
         new Animated.Value(totalQuestions > 0 ? 1 / totalQuestions : 0)
@@ -49,19 +55,10 @@ export default function QuizRunnerScreen({ navigation, route }) {
         const unsubscribe = navigation.addListener('beforeRemove', (e) => {
             if (allowExitRef.current) return;
             e.preventDefault();
+            if (submittingRef.current) return;
 
-            Alert.alert(
-                'Exit Quiz?',
-                'Your current progress will be lost if you leave now.',
-                [
-                    { text: 'Stay', style: 'cancel' },
-                    {
-                        text: 'Exit Quiz',
-                        style: 'destructive',
-                        onPress: () => navigation.dispatch(e.data.action),
-                    },
-                ]
-            );
+            pendingExitActionRef.current = e.data.action;
+            setExitModalVisible(true);
         });
 
         return unsubscribe;
@@ -77,6 +74,11 @@ export default function QuizRunnerScreen({ navigation, route }) {
             speed: 18,
             bounciness: 2,
         }).start();
+
+        if (dotScrollRef.current && totalQuestions > 6) {
+            const targetX = Math.max(0, currentIndex * 18 - 110);
+            dotScrollRef.current.scrollTo({ x: targetX, animated: true });
+        }
 
         if (!hasMountedRef.current) {
             hasMountedRef.current = true;
@@ -106,7 +108,9 @@ export default function QuizRunnerScreen({ navigation, route }) {
     const isFirst = currentIndex === 0;
     const isLast = currentIndex === totalQuestions - 1;
     const progressPercent =
-        totalQuestions > 0 ? Math.round(((currentIndex + 1) / totalQuestions) * 100) : 0;
+        totalQuestions > 0
+            ? Math.round(((currentIndex + 1) / totalQuestions) * 100)
+            : 0;
 
     const progressTranslateX = progressAnim.interpolate({
         inputRange: [0, 1],
@@ -129,8 +133,39 @@ export default function QuizRunnerScreen({ navigation, route }) {
 
     function handleNext() {
         if (isLast || selectedOptionIndex === undefined || submitting) return;
+        const nextIdx = currentIndex + 1;
         slideDirRef.current = 1;
-        setCurrentIndex((prev) => prev + 1);
+        setMaxReached((prev) => Math.max(prev, nextIdx));
+        setCurrentIndex(nextIdx);
+    }
+
+    function handleJumpToQuestion(targetIndex) {
+        if (submitting || targetIndex === currentIndex) return;
+
+        const canJump =
+            targetIndex <= maxReached ||
+            selectedAnswers[targetIndex] !== undefined ||
+            (targetIndex === currentIndex + 1 && selectedOptionIndex !== undefined);
+
+        if (!canJump) return;
+
+        hapticSelection();
+        slideDirRef.current = targetIndex > currentIndex ? 1 : -1;
+        setMaxReached((prev) => Math.max(prev, targetIndex));
+        setCurrentIndex(targetIndex);
+    }
+
+    function handleCancelExit() {
+        setExitModalVisible(false);
+        pendingExitActionRef.current = null;
+    }
+
+    function handleConfirmExit() {
+        allowExitRef.current = true;
+        setExitModalVisible(false);
+        if (pendingExitActionRef.current) {
+            navigation.dispatch(pendingExitActionRef.current);
+        }
     }
 
     async function handleSubmit() {
@@ -142,6 +177,7 @@ export default function QuizRunnerScreen({ navigation, route }) {
         });
 
         const percentage = Math.round((score / totalQuestions) * 100);
+        submittingRef.current = true;
         setSubmitting(true);
 
         try {
@@ -166,8 +202,9 @@ export default function QuizRunnerScreen({ navigation, route }) {
                 selectedAnswers,
             });
         } catch (error) {
-            showToast(getFirebaseErrorMessage(error), 'error');
+            submittingRef.current = false;
             setSubmitting(false);
+            showToast(getFirebaseErrorMessage(error), 'error');
         }
     }
 
@@ -228,6 +265,51 @@ export default function QuizRunnerScreen({ navigation, route }) {
                         />
                     ) : null}
                 </View>
+
+                <ScrollView
+                    ref={dotScrollRef}
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.dotsRow}
+                >
+                    {questions.map((q, idx) => {
+                        const isCurrent = idx === currentIndex;
+                        const isAnswered = selectedAnswers[idx] !== undefined;
+                        const isReachable =
+                            idx <= maxReached ||
+                            isAnswered ||
+                            (idx === currentIndex + 1 && selectedOptionIndex !== undefined);
+
+                        const dotColor = isCurrent
+                            ? theme.accent
+                            : isAnswered
+                                ? theme.success
+                                : theme.border;
+
+                        return (
+                            <Pressable
+                                key={q.id || idx}
+                                disabled={!isReachable || submitting}
+                                onPress={() => handleJumpToQuestion(idx)}
+                                hitSlop={6}
+                                accessibilityLabel={`Question ${idx + 1}${isCurrent ? ', current' : isAnswered ? ', answered' : ''
+                                    }`}
+                                style={styles.dotHitArea}
+                            >
+                                <View
+                                    style={[
+                                        styles.dot,
+                                        isCurrent && styles.dotActive,
+                                        {
+                                            backgroundColor: dotColor,
+                                            opacity: isReachable ? 1 : 0.45,
+                                        },
+                                    ]}
+                                />
+                            </Pressable>
+                        );
+                    })}
+                </ScrollView>
             </View>
 
             <ScrollView
@@ -281,12 +363,7 @@ export default function QuizRunnerScreen({ navigation, route }) {
                                             },
                                         ]}
                                     >
-                                        <Text
-                                            style={[
-                                                styles.letterText,
-                                                { color: isSelected ? theme.accent : theme.accent },
-                                            ]}
-                                        >
+                                        <Text style={[styles.letterText, { color: theme.accent }]}>
                                             {OPTION_LETTERS[idx] || idx + 1}
                                         </Text>
                                     </View>
@@ -345,6 +422,18 @@ export default function QuizRunnerScreen({ navigation, route }) {
                     />
                 )}
             </View>
+
+            <ConfirmModal
+                visible={exitModalVisible}
+                title="Exit Quiz?"
+                message="Your current answers will be lost if you leave before submitting."
+                confirmLabel="Exit Quiz"
+                cancelLabel="Stay"
+                variant="danger"
+                icon="exit-outline"
+                onCancel={handleCancelExit}
+                onConfirm={handleConfirmExit}
+            />
         </View>
     );
 }
@@ -363,9 +452,10 @@ const styles = StyleSheet.create({
     },
     progressHeader: {
         paddingHorizontal: 16,
-        paddingVertical: 14,
+        paddingTop: 12,
+        paddingBottom: 10,
         borderBottomWidth: 1,
-        gap: 10,
+        gap: 8,
     },
     progressTextRow: {
         flexDirection: 'row',
@@ -388,7 +478,7 @@ const styles = StyleSheet.create({
         fontVariant: ['tabular-nums'],
     },
     progressTrack: {
-        height: 9,
+        height: 6,
         borderRadius: 999,
         borderWidth: 1,
         overflow: 'hidden',
@@ -396,6 +486,27 @@ const styles = StyleSheet.create({
     progressFill: {
         height: '100%',
         borderRadius: 999,
+    },
+    dotsRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingVertical: 2,
+    },
+    dotHitArea: {
+        paddingVertical: 4,
+        paddingHorizontal: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    dot: {
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+    },
+    dotActive: {
+        width: 22,
+        borderRadius: 4,
     },
     content: {
         padding: 16,

@@ -8,6 +8,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
+import { hapticSelection } from '../utils/haptics';
+import { FONTS } from '../utils/typography';
 
 export default function Input({
     label,
@@ -29,64 +31,64 @@ export default function Input({
             ? theme.accent
             : theme.border;
 
-    const borderWidth = error || focused ? 1.5 : 1;
-
     return (
         <View style={[styles.wrapper, style]}>
             {label ? (
-                <Text style={[styles.label, { color: theme.text }]}>{label}</Text>
+                <Text
+                    style={[
+                        styles.label,
+                        { color: focused && !error ? theme.accent : theme.text },
+                    ]}
+                >
+                    {label}
+                </Text>
             ) : null}
 
             <View
                 style={[
                     styles.inputRow,
                     {
-                        backgroundColor: theme.background,
+                        backgroundColor: theme.surface,
                         borderColor,
-                        borderWidth,
+                        borderWidth: focused || error ? 1.5 : 1,
                     },
                 ]}
             >
                 <TextInput
                     placeholderTextColor={theme.textMuted}
-                    selectionColor={theme.accent}
                     secureTextEntry={secureTextEntry ? hidden : false}
-                    style={[styles.input, { color: theme.text }, inputStyle]}
-                    onFocus={(event) => {
+                    onFocus={(e) => {
                         setFocused(true);
-                        if (onFocus) onFocus(event);
+                        if (onFocus) onFocus(e);
                     }}
-                    onBlur={(event) => {
+                    onBlur={(e) => {
                         setFocused(false);
-                        if (onBlur) onBlur(event);
+                        if (onBlur) onBlur(e);
                     }}
+                    style={[styles.input, { color: theme.text }, inputStyle]}
                     {...props}
                 />
 
                 {secureTextEntry ? (
                     <TouchableOpacity
-                        onPress={() => setHidden((prev) => !prev)}
+                        onPress={() => {
+                            hapticSelection();
+                            setHidden((prev) => !prev);
+                        }}
                         style={styles.eyeButton}
                         accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
                     >
                         <Ionicons
                             name={hidden ? 'eye-outline' : 'eye-off-outline'}
                             size={20}
-                            color={theme.textMuted}
+                            color={focused ? theme.accent : theme.textMuted}
                         />
                     </TouchableOpacity>
                 ) : null}
             </View>
 
             {error ? (
-                <View style={styles.errorRow}>
-                    <Ionicons
-                        name="alert-circle-outline"
-                        size={14}
-                        color={theme.danger}
-                    />
-                    <Text style={[styles.error, { color: theme.danger }]}>{error}</Text>
-                </View>
+                <Text style={[styles.error, { color: theme.danger }]}>{error}</Text>
             ) : null}
         </View>
     );
@@ -97,33 +99,28 @@ const styles = StyleSheet.create({
         gap: 6,
     },
     label: {
-        fontSize: 14,
-        fontWeight: '600',
+        fontSize: 13.5,
+        fontFamily: FONTS.semibold,
     },
     inputRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        borderRadius: 10,
-        minHeight: 48,
-        paddingHorizontal: 12,
+        borderRadius: 12,
+        minHeight: 50,
+        paddingHorizontal: 14,
     },
     input: {
         flex: 1,
         fontSize: 15,
-        paddingVertical: 10,
+        fontFamily: FONTS.regular,
+        paddingVertical: 11,
     },
     eyeButton: {
-        paddingLeft: 8,
+        paddingLeft: 10,
         paddingVertical: 4,
     },
-    errorRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 5,
-    },
     error: {
-        flex: 1,
         fontSize: 12,
-        fontWeight: '600',
+        fontFamily: FONTS.medium,
     },
 });
