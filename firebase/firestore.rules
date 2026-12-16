@@ -46,32 +46,6 @@ service cloud.firestore {
     }
 
     match /quizzes/{quizId} {
-      allow read: if isVerified();
-
-      allow create: if isVerified()
-        && request.resource.data.authorId == request.auth.uid
-        && request.resource.data.authorName is string
-        && request.resource.data.title is string
-        && request.resource.data.title.size() >= 3
-        && request.resource.data.major is string
-        && request.resource.data.courseCode is string
-        && isValidQuestionList(request.resource.data.questions)
-        && request.resource.data.questionCount == request.resource.data.questions.size()
-        && isValidTags(request.resource.data.tags)
-        && request.resource.data.ratingSum == 0
-        && request.resource.data.ratingCount == 0
-        && request.resource.data.averageRating == 0
-        && request.resource.data.attemptCount == 0
-        && request.resource.data.isAiAssisted is bool;
-
-      allow update: if isVerified() && (
-        isOwnerContentEdit() ||
-        isAttemptIncrement() ||
-        isRatingAggregateUpdate()
-      );
-
-      allow delete: if isVerified() && resource.data.authorId == request.auth.uid;
-
       function isOwnerContentEdit() {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
         return resource.data.authorId == request.auth.uid
@@ -113,13 +87,39 @@ service cloud.firestore {
           && changed.hasOnly(['ratingSum', 'ratingCount', 'averageRating'])
           && newSum is int
           && newCount is int
-          && newAvg is number
+          && (newAvg is int || newAvg is float)
           && newAvg >= 1
           && newAvg <= 5
           && newSum >= newCount
           && newSum <= newCount * 5
           && (isNewRating || isEditedRating);
       }
+
+      allow read: if isVerified();
+
+      allow create: if isVerified()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.authorName is string
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.major is string
+        && request.resource.data.courseCode is string
+        && isValidQuestionList(request.resource.data.questions)
+        && request.resource.data.questionCount == request.resource.data.questions.size()
+        && isValidTags(request.resource.data.tags)
+        && request.resource.data.ratingSum == 0
+        && request.resource.data.ratingCount == 0
+        && request.resource.data.averageRating == 0
+        && request.resource.data.attemptCount == 0
+        && request.resource.data.isAiAssisted is bool;
+
+      allow update: if isVerified() && (
+        isOwnerContentEdit() ||
+        isAttemptIncrement() ||
+        isRatingAggregateUpdate()
+      );
+
+      allow delete: if isVerified() && resource.data.authorId == request.auth.uid;
     }
 
     match /attempts/{attemptId} {
@@ -135,7 +135,7 @@ service cloud.firestore {
         && request.resource.data.score is int
         && request.resource.data.score >= 0
         && request.resource.data.score <= request.resource.data.totalQuestions
-        && request.resource.data.percentage is number
+        && (request.resource.data.percentage is int || request.resource.data.percentage is float)
         && request.resource.data.percentage >= 0
         && request.resource.data.percentage <= 100;
 
