@@ -201,6 +201,7 @@ export default function AiGeneratorScreen({ navigation }) {
             id: `doc_${Date.now()}`,
             type: 'document',
             uri: file.uri,
+            file: file.file,
             name: file.name || 'study-material.pdf',
             mimeType: file.mimeType || 'application/pdf',
             size: file.size || 0,
@@ -347,35 +348,37 @@ export default function AiGeneratorScreen({ navigation }) {
                     </Text>
 
                     <View style={styles.pickerRow}>
-                        <PressableScale
-                            activeScale={0.95}
-                            disabled={generating}
-                            onPress={handleTakePhoto}
-                            style={styles.pickerFlex}
-                            contentStyle={[
-                                styles.pickerBtn,
-                                {
-                                    backgroundColor: theme.background,
-                                    borderColor: theme.border,
-                                },
-                            ]}
-                        >
-                            <View
-                                style={[
-                                    styles.pickerIconWrap,
-                                    { backgroundColor: theme.accentSoft },
+                        {Platform.OS !== 'web' ? (
+                            <PressableScale
+                                activeScale={0.95}
+                                disabled={generating}
+                                onPress={handleTakePhoto}
+                                style={styles.pickerFlex}
+                                contentStyle={[
+                                    styles.pickerBtn,
+                                    {
+                                        backgroundColor: theme.background,
+                                        borderColor: theme.border,
+                                    },
                                 ]}
                             >
-                                <Ionicons
-                                    name="camera-outline"
-                                    size={20}
-                                    color={theme.accent}
-                                />
-                            </View>
-                            <Text style={[styles.pickerText, { color: theme.text }]}>
-                                Camera
-                            </Text>
-                        </PressableScale>
+                                <View
+                                    style={[
+                                        styles.pickerIconWrap,
+                                        { backgroundColor: theme.accentSoft },
+                                    ]}
+                                >
+                                    <Ionicons
+                                        name="camera-outline"
+                                        size={20}
+                                        color={theme.accent}
+                                    />
+                                </View>
+                                <Text style={[styles.pickerText, { color: theme.text }]}>
+                                    Camera
+                                </Text>
+                            </PressableScale>
+                        ) : null}
 
                         <PressableScale
                             activeScale={0.95}

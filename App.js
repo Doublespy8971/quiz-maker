@@ -1,5 +1,6 @@
 import 'react-native-gesture-handler';
 import React from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -22,7 +23,20 @@ function AppShell() {
   return (
     <ToastProvider>
       <StatusBar style={theme.isDark ? 'light' : 'dark'} />
-      <RootNavigator />
+      {Platform.OS === 'web' ? (
+        <View style={[styles.webOuter, { backgroundColor: theme.surface }]}>
+          <View
+            style={[
+              styles.webInner,
+              { backgroundColor: theme.background, borderColor: theme.border },
+            ]}
+          >
+            <RootNavigator />
+          </View>
+        </View>
+      ) : (
+        <RootNavigator />
+      )}
     </ToastProvider>
   );
 }
@@ -52,3 +66,17 @@ export default function App() {
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  webOuter: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  webInner: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 600,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+  },
+});

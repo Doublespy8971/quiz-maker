@@ -1,6 +1,70 @@
+import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { File } from 'expo-file-system';
 import { normalizeCourseCode, normalizeTagsList } from '../utils/tags';
+
+async function readStoredItem(key) {
+    if (Platform.OS === 'web') {
+        try {
+            return typeof window !== 'undefined' && window.localStorage
+                ? window.localStorage.getItem(key)
+                : null;
+        } catch {
+            return null;
+        }
+    }
+    return SecureStore.getItemAsync(key);
+}
+
+async function writeStoredItem(key, value) {
+    if (Platform.OS === 'web') {
+        if (typeof window !== 'undefined' && window.localStorage) {
+            window.localStorage.setItem(key, value);
+        }
+        return;
+    }
+    await SecureStore.setItemAsync(key, value);
+}
+
+async function deleteStoredItem(key) {
+    if (Platform.OS === 'web') {
+        if (typeof window !== 'undefined' && window.localStorage) {
+            window.localStorage.removeItem(key);
+        }
+        return;
+    }
+    await SecureStore.deleteItemAsync(key);
+}
+
+async function readAttachmentText(item) {
+    if (Platform.OS === 'web') {
+        if (item.file && typeof item.file.text === 'function') {
+            return item.file.text();
+        }
+        const res = await fetch(item.uri);
+        return res.text();
+    }
+    const file = new File(item.uri);
+    return file.text();
+}
+
+async function readAttachmentBase64(item) {
+    if (Platform.OS === 'web') {
+        const blob = item.file || (await (await fetch(item.uri)).blob());
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                const result = typeof reader.result === 'string' ? reader.result : '';
+                const commaIdx = result.indexOf(',');
+                resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+            };
+            reader.onerror = () => reject(new Error(`Could not read "${item.name}".`));
+            reader.readAsDataURL(blob);
+        });
+    }
+    const file = new File(item.uri);
+    return file.base64();
+}
 
 const AI_KEY_STORAGE = 'quiz_maker_ai_api_key';
 const AI_PROVIDER_STORAGE = 'quiz_maker_ai_provider';
@@ -57,8 +121,8 @@ const SINGLE_QUESTION_SCHEMA = {
 
 export async function getAiConfig() {
     const [apiKey, provider] = await Promise.all([
-        SecureStore.getItemAsync(AI_KEY_STORAGE),
-        SecureStore.getItemAsync(AI_PROVIDER_STORAGE),
+        readStoredItem(AI_KEY_STORAGE),
+        readStoredItem(AI_PROVIDER_STORAGE),
     ]);
 
     return {
@@ -71,16 +135,16 @@ export async function saveAiConfig({ apiKey, provider = 'gemini' }) {
     const trimmed = (apiKey || '').trim();
     const safeProvider = provider === 'openai' ? 'openai' : 'gemini';
 
-    await SecureStore.setItemAsync(AI_PROVIDER_STORAGE, safeProvider);
+    await writeStoredItem(AI_PROVIDER_STORAGE, safeProvider);
     if (trimmed) {
-        await SecureStore.setItemAsync(AI_KEY_STORAGE, trimmed);
+        await writeStoredItem(AI_KEY_STORAGE, trimmed);
     } else {
-        await SecureStore.deleteItemAsync(AI_KEY_STORAGE);
+        await deleteStoredItem(AI_KEY_STORAGE);
     }
 }
 
 export async function clearAiKey() {
-    await SecureStore.deleteItemAsync(AI_KEY_STORAGE);
+    await deleteStoredItem(AI_KEY_STORAGE);
 }
 
 function inferAttachmentKind(attachment) {
@@ -122,8 +186,7 @@ async function prepareAttachments(attachments = []) {
         }
 
         if (kind === 'text') {
-            const file = new File(item.uri);
-            const rawText = await file.text();
+            const rawText = await readAttachmentText(item);
             const trimmed = rawText.trim().slice(0, MAX_TEXT_CHARS);
             if (trimmed) {
                 extractedTextBlocks.push(
@@ -135,8 +198,7 @@ async function prepareAttachments(attachments = []) {
 
         let base64Data = item.base64 || '';
         if (!base64Data) {
-            const file = new File(item.uri);
-            base64Data = await file.base64();
+            base64Data = await readAttachmentBase64(item);
         }
 
         const estimatedBytes = Math.ceil((base64Data.length * 3) / 4);

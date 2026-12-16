@@ -19,7 +19,7 @@ import { getFirebaseErrorMessage } from '../../utils/firebaseErrors';
 import { FONTS } from '../../utils/typography';
 
 export default function LoginScreen({ navigation }) {
-    const { signIn } = useAuth();
+    const { signIn, isFirebaseConfigured } = useAuth();
     const { theme } = useTheme();
     const insets = useSafeAreaInsets();
 
@@ -82,6 +82,24 @@ export default function LoginScreen({ navigation }) {
                 </View>
 
                 <View style={styles.form}>
+                    {!isFirebaseConfigured ? (
+                        <View
+                            style={[
+                                styles.banner,
+                                {
+                                    borderColor: theme.warning,
+                                    backgroundColor: theme.accentSoft,
+                                },
+                            ]}
+                        >
+                            <Ionicons name="construct-outline" size={18} color={theme.warning} />
+                            <Text style={[styles.bannerText, { color: theme.text }]}>
+                                Firebase is not connected yet. Add your EXPO_PUBLIC_FIREBASE_*
+                                environment variables in Vercel Project Settings and redeploy.
+                            </Text>
+                        </View>
+                    ) : null}
+
                     {formError ? (
                         <View
                             style={[

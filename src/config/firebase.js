@@ -16,25 +16,32 @@ const firebaseConfig = {
     appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
 };
 
-if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
+export const isFirebaseConfigured = Boolean(
+    firebaseConfig.apiKey && firebaseConfig.projectId
+);
+
+if (!isFirebaseConfigured) {
     console.warn(
         '[Firebase] Missing EXPO_PUBLIC_FIREBASE_* values in .env. Fill them in and restart Expo with: npx expo start -c'
     );
 }
 
-let app;
-let auth;
+let app = null;
+let auth = null;
+let db = null;
 
-if (getApps().length === 0) {
-    app = initializeApp(firebaseConfig);
-    auth = initializeAuth(app, {
-        persistence: getReactNativePersistence(AsyncStorage),
-    });
-} else {
-    app = getApp();
-    auth = getAuth(app);
+if (isFirebaseConfigured) {
+    if (getApps().length === 0) {
+        app = initializeApp(firebaseConfig);
+        auth = initializeAuth(app, {
+            persistence: getReactNativePersistence(AsyncStorage),
+        });
+    } else {
+        app = getApp();
+        auth = getAuth(app);
+    }
+
+    db = getFirestore(app);
 }
-
-const db = getFirestore(app);
 
 export { app, auth, db };

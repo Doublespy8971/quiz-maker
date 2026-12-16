@@ -9,7 +9,16 @@ import {
     updateProfile,
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db } from '../config/firebase';
+import { auth, db, isFirebaseConfigured } from '../config/firebase';
+
+const FIREBASE_NOT_CONFIGURED_MESSAGE =
+    'Firebase is not configured yet. Add your EXPO_PUBLIC_FIREBASE_* environment variables in Vercel Project Settings and redeploy.';
+
+function assertFirebaseConfigured() {
+    if (!isFirebaseConfigured || !auth || !db) {
+        throw new Error(FIREBASE_NOT_CONFIGURED_MESSAGE);
+    }
+}
 
 const AuthContext = createContext(null);
 
@@ -35,6 +44,11 @@ export function AuthProvider({ children }) {
     }
 
     useEffect(() => {
+        if (!isFirebaseConfigured || !auth) {
+            setInitializing(false);
+            return undefined;
+        }
+
         const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
             if (firebaseUser) {
                 setUser(firebaseUser);
@@ -52,6 +66,7 @@ export function AuthProvider({ children }) {
     }, []);
 
     async function signUp(displayName, email, password) {
+        assertFirebaseConfigured();
         const cleanName = displayName.trim();
         const cleanEmail = email.trim().toLowerCase();
 
@@ -81,6 +96,7 @@ export function AuthProvider({ children }) {
     }
 
     async function signIn(email, password) {
+        assertFirebaseConfigured();
         const cleanEmail = email.trim().toLowerCase();
         const credential = await signInWithEmailAndPassword(
             auth,
@@ -93,6 +109,7 @@ export function AuthProvider({ children }) {
     }
 
     async function resendVerificationEmail() {
+        assertFirebaseConfigured();
         if (!auth.currentUser) {
             throw new Error('No signed-in user found.');
         }
@@ -100,7 +117,7 @@ export function AuthProvider({ children }) {
     }
 
     async function refreshVerificationStatus() {
-        if (!auth.currentUser) return false;
+        if (!isFirebaseConfigured || !auth || !auth.currentUser) return false;
 
         await auth.currentUser.reload();
         const verifiedNow = Boolean(auth.currentUser.emailVerified);
@@ -116,18 +133,21 @@ export function AuthProvider({ children }) {
     }
 
     async function sendPasswordReset(email) {
+        assertFirebaseConfigured();
         await sendPasswordResetEmail(auth, email.trim().toLowerCase());
     }
 
     async function logout() {
-        await signOut(auth);
+        if (auth) {
+            await signOut(auth);
+        }
         setUser(null);
         setUserProfile(null);
         setIsVerified(false);
     }
 
     async function refreshUserProfile() {
-        if (!auth.currentUser) return null;
+        if (!isFirebaseConfigured || !auth || !auth.currentUser) return null;
         return fetchUserProfile(auth.currentUser.uid);
     }
 
@@ -136,6 +156,7 @@ export function AuthProvider({ children }) {
         userProfile,
         isVerified,
         initializing,
+        isFirebaseConfigured,
         signUp,
         signIn,
         resendVerificationEmail,
